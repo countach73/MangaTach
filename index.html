@@ -625,6 +625,8 @@
     const STORAGE_KEY = 'ma_mangatheque_v1';
     const CHECKED_COVERS_KEY = 'tachkun_checked_no_cover_v1';
     const ISBN_CACHE_KEY = 'mangatach_isbn_cache_v1';
+    const REMOVED_BASE_KEY = 'mangatach_removed_base_v1';
+    const TOME0_FIX_KEY = 'mangatach_tome0_restored_v1';
 
     const KNOWN_FR_ISBN = {
       '9782385031718': {
@@ -888,6 +890,21 @@
       return `${core9}${rem === 10 ? 'X' : String(rem)}`;
     }
 
+    function loadRemovedBase() {
+      try {
+        const arr = JSON.parse(localStorage.getItem(REMOVED_BASE_KEY) || '[]');
+        return new Set(Array.isArray(arr) ? arr : []);
+      } catch (_) {
+        return new Set();
+      }
+    }
+
+    function saveRemovedBase(set) {
+      try {
+        localStorage.setItem(REMOVED_BASE_KEY, JSON.stringify(Array.from(set)));
+      } catch (_) {}
+    }
+
     function normalizeImportedSeries(rawList) {
       const map = new Map();
       (rawList || []).forEach((item) => {
@@ -901,7 +918,7 @@
             tome: Number(t.tome),
             statut: ['Lu', 'En cours', 'À lire'].includes(t.statut) ? t.statut : 'À lire',
           }))
-          .filter((t) => !Number.isNaN(t.tome) && t.tome > 0)
+          .filter((t) => !Number.isNaN(t.tome) && t.tome >= 0)
           .sort((a, b) => a.tome - b.tome);
 
         const parsedGenres = parseGenresList(item.genres);
@@ -924,8 +941,10 @@
     function ensureBaseSeriesPresent() {
       const byName = new Map(collection.map((s) => [s.serie.toLowerCase(), s]));
       let changed = false;
+      const removedBase = loadRemovedBase();
       INITIAL_DATA.forEach((baseItem) => {
         const key = baseItem.serie.toLowerCase();
+        if (removedBase.has(key)) return;
         if (!byName.has(key)) {
           collection.push(JSON.parse(JSON.stringify(baseItem)));
           changed = true;
@@ -958,12 +977,26 @@
           if (Array.isArray(parsed) && parsed.length > 0) {
             collection = normalizeImportedSeries(parsed);
             ensureBaseSeriesPresent();
+            restoreTomeZero();
             return;
           }
         }
       } catch (_) {}
       collection = normalizeImportedSeries(INITIAL_DATA);
       saveCollection();
+    }
+
+    // Remet une seule fois le tome 0 que l'ancien filtre avait supprimé.
+    function restoreTomeZero() {
+      try {
+        if (localStorage.getItem(TOME0_FIX_KEY)) return;
+        const s = collection.find((x) => x.serie === "Masamune-kun's Revenge");
+        if (s && !s.tomes.some((t) => t.tome === 0)) {
+          s.tomes.unshift({ tome: 0, statut: 'À lire' });
+          saveCollection();
+        }
+        localStorage.setItem(TOME0_FIX_KEY, '1');
+      } catch (_) {}
     }
 
     function saveCollection() {
@@ -996,12 +1029,12 @@
           if (rangeMatch) {
             const start = parseInt(rangeMatch[1], 10);
             const end = parseInt(rangeMatch[2], 10);
-            if (start > 0 && end >= start && end - start < 500) {
+            if (start >= 0 && end >= start && end - start < 500) {
               for (let n = start; n <= end; n++) set.add(n);
             }
           } else if (/^\d+$/.test(part)) {
             const n = parseInt(part, 10);
-            if (n > 0) set.add(n);
+            if (n >= 0) set.add(n);
           }
         });
       return Array.from(set).sort((a, b) => a - b);
@@ -1207,7 +1240,7 @@
         return;
       }
 
-      tbody.innerHTML = rows.slice(0, 400).map((r) => `
+      tbody.innerHTML = rows.map((r) => `
         <tr class="hover:bg-slate-900/60">
           <td class="py-2.5 px-4 font-medium text-white">${escapeHtml(r.serie)}</td>
           <td class="py-2.5 px-4 font-mono text-cyan-300">Tome ${r.tome}</td>
@@ -1248,7 +1281,7 @@
         return;
       }
 
-      tbody.innerHTML = missingRows.slice(0, 300).map((m) => `
+      tbody.innerHTML = missingRows.map((m) => `
         <tr class="hover:bg-slate-900/60">
           <td class="py-2.5 px-4 font-medium text-white">${escapeHtml(m.serie)}</td>
           <td class="py-2.5 px-4 font-mono text-amber-300">Tome ${m.tome}</td>
@@ -1464,8 +1497,11 @@
     async function syncParutionsFromApi() {
       setApiStatus('Synchronisation des parutions via API...', 'working');
       let updated = 0;
+      const proposals = [];
       for (let i = 0; i < collection.length; i++) {
         const s = collection[i];
+        // Les API comptent les volumes japonais : les éditions spéciales ne sont pas comparables.
+        if ((s.format || inferFormat(s.serie)) !== 'Standard' || inferFormat(s.serie) !== 'Standard') continue;
         const cleanTitle = getCoverSearchCandidates(s.serie)[0] || s.serie.split('(')[0].trim();
         setApiStatus(`Parutions (${i + 1}/${collection.length}) : ${s.serie}`, 'working');
         try {
@@ -1475,15 +1511,23 @@
             if (jk) info = { ...(info || {}), volumes: jk.volumes ?? info?.volumes ?? null, status: info?.status || jk.status };
           }
           if (info) {
-            if (typeof info.volumes === 'number' && info.volumes > 0) {
-              s.totalParu = info.volumes;
-              updated++;
+            if (typeof info.volumes === 'number' && info.volumes > 0 && info.volumes !== s.totalParu) {
+              proposals.push({ s, volumes: info.volumes });
             }
             if (info.status) s.apiStatus = info.status;
           }
         } catch (_) {}
         await new Promise((r) => setTimeout(r, 250));
       }
+      proposals.forEach(({ s, volumes }, idx) => {
+        const ok = window.confirm(
+          `(${idx + 1}/${proposals.length}) ${s.serie}\n\nTotal actuel : ${s.totalParu || 'inconnu'}\nTotal proposé (édition japonaise) : ${volumes}\n\nOK = remplacer, Annuler = garder le total actuel.`
+        );
+        if (ok) {
+          s.totalParu = volumes;
+          updated++;
+        }
+      });
       saveCollection();
       renderAll();
       setApiStatus(`Parutions synchronisées (${updated} mise(s) à jour).`, 'done');
@@ -2240,7 +2284,8 @@
         const payload = {
           exportedAt: new Date().toISOString(),
           app: 'MangaTach',
-          collection
+          collection,
+          removedBase: Array.from(loadRemovedBase())
         };
         const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
@@ -2259,10 +2304,16 @@
         reader.onload = () => {
           try {
             const text = String(reader.result || '');
-            if (file.name.toLowerCase().endsWith('.json') || text.trim().startsWith('[')) {
-              const data = JSON.parse(text);
-              if (Array.isArray(data)) {
-                collection = normalizeImportedSeries(data);
+            const start = text.trim().charAt(0);
+            if (file.name.toLowerCase().endsWith('.json') || start === '[' || start === '{') {
+              const data = JSON.parse(text.replace(/^\uFEFF/, ''));
+              const list = Array.isArray(data) ? data : data?.collection;
+              const imported = Array.isArray(list) ? normalizeImportedSeries(list) : [];
+              if (imported.length === 0) {
+                showToast('Fichier non reconnu : aucune série trouvée.', 'error');
+              } else if (window.confirm(`Remplacer votre collection actuelle par les ${imported.length} série(s) du fichier ?`)) {
+                saveRemovedBase(new Set(Array.isArray(data?.removedBase) ? data.removedBase : []));
+                collection = imported;
                 ensureBaseSeriesPresent();
                 saveCollection();
                 renderAll();
@@ -2281,12 +2332,15 @@
                   if (!map.has(sName)) {
                     map.set(sName, { serie: sName, format: fmt, totalParu: null, apiStatus: '', apiUrl: '', coverUrl: '', genres: [], tomes: [] });
                   }
-                  if (!Number.isNaN(tNum) && tNum > 0) {
+                  if (!Number.isNaN(tNum) && tNum >= 0) {
                     map.get(sName).tomes.push({ tome: tNum, statut: st });
                   }
                 }
               });
-              if (map.size > 0) {
+              if (map.size === 0) {
+                showToast('Fichier non reconnu : aucune série trouvée.', 'error');
+              } else if (window.confirm(`Remplacer votre collection actuelle par les ${map.size} série(s) du fichier ?`)) {
+                saveRemovedBase(new Set());
                 collection = normalizeImportedSeries(Array.from(map.values()));
                 ensureBaseSeriesPresent();
                 saveCollection();
@@ -2802,7 +2856,19 @@
         const orig = document.getElementById('edit-serie-original').value;
         const sObj = collection.find((s) => s.serie === orig);
         if (!sObj) return;
-        sObj.serie = document.getElementById('edit-serie-name').value.trim() || orig;
+        const newName = document.getElementById('edit-serie-name').value.trim() || orig;
+        const clash = collection.some((s) => s !== sObj && s.serie.toLowerCase() === newName.toLowerCase());
+        if (clash) {
+          showToast(`Une série « ${newName} » existe déjà. Choisissez un autre nom.`, 'error');
+          return;
+        }
+        if (newName.toLowerCase() !== orig.toLowerCase()) {
+          const removedBase = loadRemovedBase();
+          if (INITIAL_DATA.some((b) => b.serie.toLowerCase() === orig.toLowerCase())) removedBase.add(orig.toLowerCase());
+          removedBase.delete(newName.toLowerCase());
+          saveRemovedBase(removedBase);
+        }
+        sObj.serie = newName;
         sObj.format = document.getElementById('edit-serie-format').value;
         sObj.coverUrl = document.getElementById('edit-serie-cover').value.trim();
         sObj.genres = parseGenresList(document.getElementById('edit-serie-genres').value);
@@ -2855,6 +2921,8 @@
       });
 
       document.getElementById('btn-reset-data').addEventListener('click', () => {
+        if (!window.confirm('Réinitialiser ? Votre collection et votre progression seront effacées. Exportez d’abord une sauvegarde JSON si besoin.')) return;
+        saveRemovedBase(new Set());
         collection = normalizeImportedSeries(INITIAL_DATA);
         checkedNoCover.clear();
         saveCheckedNoCover();
