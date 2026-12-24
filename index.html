@@ -1,0 +1,3096 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#040711" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="MangaTach" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>MangaTach</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap');
+
+    body {
+      font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+      background-color: #040711;
+      color: #f1f5f9;
+      background-attachment: fixed;
+      background-image:
+        radial-gradient(ellipse 75% 50% at 50% -8%, rgba(34, 211, 238, 0.16), transparent 65%),
+        radial-gradient(circle at 12% 24%, rgba(56, 189, 248, 0.10), transparent 42%),
+        radial-gradient(circle at 88% 18%, rgba(168, 85, 247, 0.14), transparent 45%),
+        radial-gradient(circle at 75% 88%, rgba(16, 185, 129, 0.07), transparent 45%),
+        radial-gradient(rgba(148, 163, 184, 0.12) 1px, transparent 1px),
+        linear-gradient(180deg, rgba(6, 10, 22, 0.35) 0%, rgba(3, 5, 13, 0.88) 100%);
+      background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%, 24px 24px, 100% 100%;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      background: radial-gradient(circle at center, transparent 55%, rgba(2, 4, 10, 0.65) 100%);
+    }
+
+    #app {
+      position: relative;
+      z-index: 1;
+    }
+
+    .font-display { font-family: 'Space Grotesk', system-ui, sans-serif; }
+    .font-mono { font-family: 'JetBrains Mono', monospace; }
+
+    .glass-hud {
+      background: rgba(11, 17, 32, 0.80);
+      backdrop-filter: blur(14px);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    }
+
+    .hud-card {
+      transition: transform 0.18s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .hud-card:hover {
+      transform: translateY(-2px);
+      border-color: rgba(34, 211, 238, 0.45);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45), 0 0 20px rgba(34, 211, 238, 0.12);
+    }
+
+    .neon-bar {
+      box-shadow: 0 0 10px rgba(34, 211, 238, 0.45);
+    }
+
+    .neon-divider {
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(34, 211, 238, 0.35), rgba(168, 85, 247, 0.35), transparent);
+    }
+
+    .cover-img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #070b16; }
+    ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #334155; }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-cyan-500/30 selection:text-cyan-200">
+  <div id="app" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- BANDEAU MODE CADRE INTÉGRÉ (IFRAME) -->
+    <div id="iframe-warning-banner" class="hidden rounded-2xl glass-hud border border-amber-400/35 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+      <div class="space-y-0.5">
+        <div class="font-semibold text-amber-200">Affichage dans un cadre intégré (iframe)</div>
+        <p class="text-slate-300">
+          Sur téléphone, le cadre parent peut bloquer la caméra en direct et l'installation PWA. Utilisez <span class="text-cyan-300 font-semibold">🖼️ Photo</span> dans le scanner ou ouvrez la page directe.
+        </p>
+      </div>
+      <a id="btn-banner-open-outside" href="#" target="_blank" rel="noopener noreferrer" class="hidden px-3.5 py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 border border-cyan-400/40 font-semibold shrink-0 text-center">
+        Ouvrir en plein onglet ↗
+      </a>
+    </div>
+
+    <!-- EN-TÊTE -->
+    <header class="relative z-40 rounded-2xl glass-hud border border-cyan-500/20 p-5 sm:p-6 shadow-2xl">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div class="space-y-1">
+          <div class="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-cyan-500/10 border border-cyan-400/25 text-[11px] font-mono uppercase tracking-wider text-cyan-300">
+            <span class="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse"></span>
+            MANGATACH OS // COLLECTION &amp; LECTURE
+          </div>
+          <div id="runtime-mode-badge" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-900/90 border border-slate-700/80 text-[10px] font-mono text-slate-300">
+            MODE : CHROME / WEB
+          </div>
+          <h1 class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-white">
+            <button id="btn-home-mangatach" type="button" title="Retourner à Par série" class="text-left hover:opacity-90 focus:outline-none cursor-pointer transition">
+              Manga<span class="text-cyan-400">Tach</span>
+            </button>
+          </h1>
+          <p class="text-xs sm:text-sm text-slate-400">
+            Suivi de vos séries, tomes possédés, manquants et progression de lecture.
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-open-add-serie" type="button" class="px-3.5 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-400/40 text-xs font-semibold cursor-pointer transition">
+            + Nouvelle série
+          </button>
+          <button id="btn-open-add-tomes" type="button" class="px-3.5 py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 border border-cyan-400/40 text-xs font-semibold cursor-pointer transition">
+            + Ajouter des tomes
+          </button>
+          <button id="btn-open-barcode-scanner" type="button" title="Scanner un code-barres ISBN / EAN sur téléphone" class="px-3.5 py-2 rounded-xl bg-violet-500/20 hover:bg-violet-500/30 text-violet-200 border border-violet-400/40 text-xs font-semibold cursor-pointer transition">
+            📷 Scanner ISBN
+          </button>
+
+          <!-- Menu Actions -->
+          <div class="relative z-50">
+            <button id="btn-menu-actions" type="button" class="px-3.5 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-slate-200 border border-slate-700/80 text-xs font-semibold cursor-pointer transition">
+              Actions ▾
+            </button>
+            <div id="menu-actions" class="hidden fixed sm:absolute left-4 right-4 sm:left-auto sm:right-0 mt-2 w-auto sm:w-60 max-w-[calc(100vw-2rem)] rounded-xl glass-hud border border-slate-700/90 shadow-2xl py-1.5 z-50">
+              <button id="btn-sync-api-parutions" type="button" class="w-full text-left px-3.5 py-2 text-xs text-slate-200 hover:bg-cyan-500/15 hover:text-cyan-200 cursor-pointer">
+                🔄 Synchro parutions (API)
+              </button>
+              <button id="btn-sync-api-covers" type="button" class="w-full text-left px-3.5 py-2 text-xs text-slate-200 hover:bg-cyan-500/15 hover:text-cyan-200 cursor-pointer">
+                🖼️ Couvertures manquantes (API)
+              </button>
+              <button id="btn-apply-fr-parutions" type="button" class="w-full text-left px-3.5 py-2 text-xs text-slate-200 hover:bg-cyan-500/15 hover:text-cyan-200 cursor-pointer">
+                🇫🇷 Appliquer repères FR/Éditions
+              </button>
+              <div class="my-1 border-t border-slate-800"></div>
+              <button id="btn-export-json" type="button" class="w-full text-left px-3.5 py-2 text-xs text-slate-200 hover:bg-cyan-500/15 hover:text-cyan-200 cursor-pointer">
+                💾 Exporter JSON
+              </button>
+              <label class="block w-full text-left px-3.5 py-2 text-xs text-slate-200 hover:bg-cyan-500/15 hover:text-cyan-200 cursor-pointer">
+                📥 Importer JSON / CSV
+                <input id="input-import-file" type="file" accept=".json,.csv,application/json,text/csv" class="hidden" />
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Barre statut API -->
+      <div id="api-status-bar" class="hidden mt-4 pt-3 border-t border-slate-800/80 flex items-center justify-between gap-3 text-xs text-slate-300">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span id="api-status-dot" class="w-2 h-2 rounded-full bg-cyan-400 shrink-0"></span>
+          <span id="api-status-text" class="truncate">Prêt.</span>
+        </div>
+        <button id="btn-hide-api-bar" type="button" class="text-[11px] text-slate-400 hover:text-white cursor-pointer shrink-0">
+          Masquer
+        </button>
+      </div>
+    </header>
+
+    <!-- KPIs -->
+    <section id="kpi-grid" class="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
+      <div class="hud-card rounded-2xl glass-hud border border-slate-800/90 p-4">
+        <div class="text-[11px] uppercase tracking-wider text-slate-400">Séries</div>
+        <div id="kpi-series" class="font-display text-2xl font-bold text-white mt-1">0</div>
+      </div>
+      <div class="hud-card rounded-2xl glass-hud border border-cyan-500/25 p-4">
+        <div class="text-[11px] uppercase tracking-wider text-cyan-300/80">Tomes possédés</div>
+        <div id="kpi-owned" class="font-display text-2xl font-bold text-cyan-300 mt-1">0</div>
+      </div>
+      <div class="hud-card rounded-2xl glass-hud border border-emerald-500/25 p-4">
+        <div class="text-[11px] uppercase tracking-wider text-emerald-300/80">Tomes lus</div>
+        <div id="kpi-read" class="font-display text-2xl font-bold text-emerald-300 mt-1">0</div>
+      </div>
+      <div class="hud-card rounded-2xl glass-hud border border-violet-500/25 p-4">
+        <div class="text-[11px] uppercase tracking-wider text-violet-300/80">À lire</div>
+        <div id="kpi-unread" class="font-display text-2xl font-bold text-violet-300 mt-1">0</div>
+      </div>
+      <div class="hud-card rounded-2xl glass-hud border border-amber-500/25 p-4 col-span-2 lg:col-span-1">
+        <div class="text-[11px] uppercase tracking-wider text-amber-300/80">Manquants repérés</div>
+        <div id="kpi-missing" class="font-display text-2xl font-bold text-amber-300 mt-1">0</div>
+      </div>
+    </section>
+
+    <div class="neon-divider"></div>
+
+    <!-- FILTRES & NAVIGATION ONGLETS -->
+    <section class="rounded-2xl glass-hud border border-slate-800/90 p-4 space-y-4">
+      <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3 xl:gap-5">
+        <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+          <button data-tab="series" type="button" class="tab-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-cyan-500/20 text-cyan-200 border border-cyan-400/40 cursor-pointer transition">
+            📚 Par série
+          </button>
+          <button data-tab="volumes" type="button" class="tab-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-slate-800/70 border border-transparent cursor-pointer transition">
+            📖 Tous les tomes
+          </button>
+          <button data-tab="shopping" type="button" class="tab-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-slate-800/70 border border-transparent cursor-pointer transition">
+            🛒 Achats &amp; Manquants
+          </button>
+          <button data-tab="stats" type="button" class="tab-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-slate-800/70 border border-transparent cursor-pointer transition">
+            🎯 Prochaine lecture
+          </button>
+          <button data-tab="analytics" type="button" class="tab-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-slate-800/70 border border-transparent cursor-pointer transition">
+            📊 Stats &amp; Top Séries
+          </button>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-end gap-2 xl:ml-auto">
+          <span id="filter-series-count" class="px-2.5 py-1.5 rounded-xl bg-slate-900/90 border border-cyan-500/25 text-xs font-mono text-cyan-300 shrink-0">0 série</span>
+          <input id="filter-search" type="search" placeholder="Rechercher une série..." class="w-full sm:w-48 rounded-xl bg-slate-950/80 border border-slate-700/80 px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400" />
+          <select id="filter-format" class="rounded-xl bg-slate-950/80 border border-slate-700/80 px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-cyan-400">
+            <option value="ALL">Tous formats</option>
+            <option value="Standard">Standard</option>
+            <option value="Édition Double">Édition Double</option>
+            <option value="Édition Deluxe">Édition Deluxe</option>
+            <option value="Édition Millénium">Édition Millénium</option>
+          </select>
+          <select id="filter-status" class="rounded-xl bg-slate-950/80 border border-slate-700/80 px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-cyan-400">
+            <option value="ALL">Tous statuts</option>
+            <option value="UNREAD_ONLY">Avec tomes à lire</option>
+            <option value="COMPLETED_READ">Tout lu</option>
+            <option value="MISSING_ONLY">Avec manquants</option>
+          </select>
+          <select id="filter-genre" class="rounded-xl bg-slate-950/80 border border-slate-700/80 px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-cyan-400">
+            <option value="ALL">Tous genres</option>
+            <option value="Shonen">Shonen</option>
+            <option value="Seinen">Seinen</option>
+            <option value="Isekai">Isekai</option>
+            <option value="Action">Action</option>
+            <option value="Fantasy">Fantasy</option>
+            <option value="Comédie">Comédie</option>
+            <option value="Slice of Life">Slice of Life</option>
+            <option value="Romance">Romance</option>
+            <option value="Thriller">Thriller</option>
+            <option value="Sci-Fi">Sci-Fi</option>
+            <option value="Sport / Idols">Sport / Idols</option>
+            <option value="Ecchi" class="text-pink-400 font-semibold">Ecchi</option>
+          </select>
+          <button id="btn-filter-safe" type="button" aria-pressed="false" title="Masquer les séries contenant le genre Ecchi" class="px-3 py-1.5 rounded-xl bg-slate-950/80 hover:bg-slate-800 text-slate-300 border border-slate-700/80 text-xs font-semibold cursor-pointer transition">
+            🛡️ Tout public
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ONGLET 1 : PAR SÉRIE -->
+    <section id="tab-series" class="space-y-4">
+      <div id="series-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
+
+      <!-- BANDEAU SAUVEGARDE & RÉINITIALISATION SYSTÈME -->
+      <div class="rounded-2xl glass-hud border border-violet-500/20 px-4 py-2.5 flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+        <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs min-w-0">
+          <span class="font-display font-bold text-white whitespace-nowrap">Sauvegarde &amp; réinitialisation système</span>
+          <span class="hidden sm:inline text-slate-600">•</span>
+          <span class="text-slate-400 truncate">
+            Données et progressions enregistrées dans <code class="text-cyan-300">localStorage</code>.
+          </span>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <button id="btn-retry-unchecked-covers" type="button" class="px-3 py-1.5 rounded-xl bg-fuchsia-500/15 hover:bg-fuchsia-500/25 text-fuchsia-200 border border-fuchsia-500/35 text-xs font-semibold cursor-pointer transition whitespace-nowrap">
+            🔄 Oublier les couvertures non trouvées
+          </button>
+          <button id="btn-reset-data" type="button" class="px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/35 text-xs font-semibold cursor-pointer transition whitespace-nowrap">
+            Réinitialiser aux séries de base
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ONGLET 2 : TOUS LES TOMES -->
+    <section id="tab-volumes" class="hidden space-y-4">
+      <div class="rounded-2xl glass-hud border border-slate-800/90 p-4 flex flex-wrap items-center justify-between gap-3">
+        <div class="text-xs text-slate-400">
+          Cliquez sur le statut d'un tome pour basculer <span class="text-slate-200 font-semibold">À lire → En cours → Lu</span>, ou utilisez <span class="text-rose-300 font-semibold">✕</span> pour retirer un tome.
+        </div>
+        <div id="volumes-count-badge" class="text-xs font-mono text-cyan-300">0 tome</div>
+      </div>
+      <div class="rounded-2xl glass-hud border border-slate-800/90 overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="border-b border-slate-800 bg-slate-950/70 text-[11px] uppercase tracking-wider text-slate-400">
+                <th class="py-3 px-4">Série</th>
+                <th class="py-3 px-4">Tome</th>
+                <th class="py-3 px-4">Format</th>
+                <th class="py-3 px-4">Statut</th>
+                <th class="py-3 px-4 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody id="volumes-tbody" class="divide-y divide-slate-800/70"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ONGLET 3 : ACHATS & MANQUANTS -->
+    <section id="tab-shopping" class="hidden space-y-4">
+      <div class="rounded-2xl glass-hud border border-amber-500/20 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="font-display text-base font-bold text-white">Tomes manquants détectés</h2>
+          <p class="text-xs text-slate-400">Basé sur les trous dans vos numéros possédés et le total paru connu.</p>
+        </div>
+        <div id="shopping-summary" class="text-xs font-mono font-semibold px-3.5 py-1.5 rounded-xl bg-slate-950/80 text-amber-300 border border-amber-400/30 self-start sm:self-auto">
+          0 tome(s) manquant(s)
+        </div>
+      </div>
+
+      <div class="rounded-2xl glass-hud border border-slate-800/90 overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="border-b border-slate-800 bg-slate-950/70 text-[11px] uppercase tracking-wider text-slate-400">
+                <th class="py-3 px-4">Série</th>
+                <th class="py-3 px-4">Tome manquant</th>
+                <th class="py-3 px-4">Repère parution</th>
+                <th class="py-3 px-4 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody id="shopping-tbody" class="divide-y divide-slate-800/70"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ONGLET 4 : PROCHAINE LECTURE -->
+    <section id="tab-stats" class="hidden space-y-4">
+      <div class="rounded-2xl glass-hud border border-cyan-500/20 p-5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="font-display text-base font-bold text-white">Suite de vos lectures entamées</h2>
+          <button id="btn-random-unread" type="button" class="px-3.5 py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-200 border border-cyan-400/35 text-xs font-semibold cursor-pointer transition">
+            🎲 Piocher un tome à lire
+          </button>
+        </div>
+        <div id="next-reading-container" class="space-y-2"></div>
+        <div id="random-pick-result" class="hidden mt-3 p-3.5 rounded-xl bg-cyan-500/15 border border-cyan-400/35 text-sm text-cyan-100"></div>
+      </div>
+    </section>
+
+    <!-- ONGLET 5 : STATS & TOP SÉRIES -->
+    <section id="tab-analytics" class="hidden space-y-4">
+      <div class="rounded-2xl glass-hud border border-emerald-500/20 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 class="font-display text-base font-bold text-white">Aperçu complétude &amp; couvertures</h2>
+          <p class="text-xs text-slate-400 mt-0.5">Synthèse de votre progression de lecture et de la disponibilité des visuels.</p>
+        </div>
+        <div class="flex items-center gap-3">
+          <div class="px-4 py-2 rounded-xl bg-slate-950/80 border border-cyan-500/30 text-right">
+            <div class="text-[10px] uppercase tracking-wider text-cyan-300/80">Avec couverture</div>
+            <div id="analytics-covers-count" class="font-display text-lg font-bold text-cyan-300">0 / 0</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="rounded-2xl glass-hud border border-slate-800/90 p-5 space-y-3">
+          <h3 class="font-display text-sm font-bold text-white uppercase tracking-wider">Tomes possédés par format</h3>
+          <div id="analytics-formats-list" class="space-y-2.5"></div>
+        </div>
+        <div class="rounded-2xl glass-hud border border-slate-800/90 p-5 space-y-3">
+          <h3 class="font-display text-sm font-bold text-white uppercase tracking-wider">Top 10 séries les plus fournies</h3>
+          <div id="analytics-top-series" class="space-y-2"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- MODALE NOUVELLE SÉRIE -->
+  <div id="add-serie-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-2xl glass-hud border border-emerald-500/30 p-6 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="font-display text-lg font-bold text-white">Nouvelle série</h3>
+        <button id="close-add-serie-modal" type="button" class="text-slate-400 hover:text-white text-lg cursor-pointer">✕</button>
+      </div>
+      <form id="add-serie-form" class="space-y-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Titre de la série</label>
+          <input id="new-serie-name" type="text" required placeholder="Ex. Chainsaw Man" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2 text-sm text-white focus:outline-none focus:border-emerald-400" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Format / Édition</label>
+            <select id="new-serie-format" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-400">
+              <option value="Standard">Standard</option>
+              <option value="Édition Double">Édition Double</option>
+              <option value="Édition Deluxe">Édition Deluxe</option>
+              <option value="Édition Millénium">Édition Millénium</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Total paru</label>
+            <input id="new-serie-paru" type="number" min="1" placeholder="Ex. 18" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-400" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Tomes possédés</label>
+          <input id="new-serie-tomes" type="text" placeholder="Ex. 1-5, 8" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2 text-sm text-white focus:outline-none focus:border-emerald-400" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">URL de couverture (optionnel)</label>
+          <input id="new-serie-cover" type="url" placeholder="https://..." class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2 text-sm text-white focus:outline-none focus:border-emerald-400" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Genres (séparés par des virgules)</label>
+          <input id="new-serie-genres" list="genres-datalist" type="text" placeholder="Ex. Shonen, Action, Fantasy" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2 text-sm text-white focus:outline-none focus:border-emerald-400" />
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" id="cancel-add-serie-modal" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300 cursor-pointer">Annuler</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-500/25 hover:bg-emerald-500/35 text-emerald-200 border border-emerald-400/40 text-xs font-semibold cursor-pointer">Créer</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODALE AJOUTER DES TOMES -->
+  <div id="add-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-2xl glass-hud border border-cyan-500/30 p-6 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="font-display text-lg font-bold text-white">Ajouter des tomes</h3>
+        <button id="close-add-modal" type="button" class="text-slate-400 hover:text-white text-lg cursor-pointer">✕</button>
+      </div>
+      <form id="add-form" class="space-y-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Série</label>
+          <input id="add-serie-input" list="series-datalist" type="text" required placeholder="Choisir ou saisir une série..." class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2 text-sm text-white focus:outline-none focus:border-cyan-400" />
+          <datalist id="series-datalist"></datalist>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Numéros ou plages (ex. 8 ou 1-5, 10)</label>
+          <input id="add-tomes-input" type="text" required placeholder="Ex. 8" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2 text-sm text-white focus:outline-none focus:border-cyan-400" />
+          <p id="add-missing-hint" class="text-[11px] text-amber-300/90 mt-1 hidden"></p>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Statut initial</label>
+          <select id="add-status-select" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-400">
+            <option value="À lire">À lire</option>
+            <option value="En cours">En cours</option>
+            <option value="Lu">Lu</option>
+          </select>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" id="cancel-add-modal" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300 cursor-pointer">Annuler</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-cyan-500/25 hover:bg-cyan-500/35 text-cyan-200 border border-cyan-400/40 text-xs font-semibold cursor-pointer">Ajouter</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODALE ÉDITER SÉRIE -->
+  <div id="edit-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-2xl glass-hud border border-cyan-500/30 p-6 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="font-display text-lg font-bold text-white">Paramètres de la série</h3>
+        <button id="close-edit-modal" type="button" class="text-slate-400 hover:text-white text-lg cursor-pointer">✕</button>
+      </div>
+      <form id="edit-serie-form" class="space-y-3">
+        <input id="edit-serie-original" type="hidden" />
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Titre</label>
+          <input id="edit-serie-name" type="text" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2 text-sm text-white focus:outline-none focus:border-cyan-400" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Format / Édition</label>
+          <select id="edit-serie-format" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-400">
+            <option value="Standard">Standard</option>
+            <option value="Édition Double">Édition Double</option>
+            <option value="Édition Deluxe">Édition Deluxe</option>
+            <option value="Édition Millénium">Édition Millénium</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Total paru</label>
+          <input id="edit-serie-paru" type="number" min="1" placeholder="Ex. 24" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2 text-sm text-white focus:outline-none focus:border-cyan-400" />
+          <p id="edit-serie-api-hint" class="text-[11px] text-cyan-300/80 mt-1"></p>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">URL de couverture</label>
+          <input id="edit-serie-cover" type="url" placeholder="https://..." class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2 text-sm text-white focus:outline-none focus:border-cyan-400" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Genres (séparés par des virgules)</label>
+          <input id="edit-serie-genres" list="genres-datalist" type="text" placeholder="Ex. Seinen, Comédie, Ecchi" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2 text-sm text-white focus:outline-none focus:border-cyan-400" />
+        </div>
+        <datalist id="genres-datalist">
+          <option value="Shonen"></option>
+          <option value="Seinen"></option>
+          <option value="Isekai"></option>
+          <option value="Action"></option>
+          <option value="Fantasy"></option>
+          <option value="Comédie"></option>
+          <option value="Slice of Life"></option>
+          <option value="Romance"></option>
+          <option value="Thriller"></option>
+          <option value="Sci-Fi"></option>
+          <option value="Sport / Idols"></option>
+          <option value="Ecchi"></option>
+        </datalist>
+        <div class="flex flex-wrap gap-2 pt-1">
+          <button id="btn-mark-all-read" type="button" class="px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-200 border border-emerald-400/35 text-xs font-semibold cursor-pointer">
+            Tout marquer Lu
+          </button>
+          <button id="btn-mark-all-unread" type="button" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold cursor-pointer">
+            Tout remettre À lire
+          </button>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" id="cancel-edit-modal" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300 cursor-pointer">Annuler</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-cyan-500/25 hover:bg-cyan-500/35 text-cyan-200 border border-cyan-400/40 text-xs font-semibold cursor-pointer">Enregistrer</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast" class="hidden fixed bottom-5 right-5 z-50 max-w-sm rounded-xl glass-hud border border-cyan-400/40 px-4 py-3 text-xs font-medium text-white shadow-2xl"></div>
+
+  <!-- MODALE SCANNER CODE-BARRES ISBN -->
+  <div id="barcode-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div class="w-full max-w-lg rounded-2xl glass-hud border border-violet-500/35 p-5 sm:p-6 space-y-4 shadow-2xl my-auto">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h3 class="font-display text-lg font-bold text-white">Scanner un code-barres (ISBN)</h3>
+          <p class="text-[11px] text-slate-400">Pointez la caméra vers le code-barres EAN/ISBN au dos du tome (HTTPS requis sur mobile).</p>
+        </div>
+        <button id="close-barcode-modal" type="button" class="text-slate-400 hover:text-white text-lg cursor-pointer px-2">✕</button>
+      </div>
+
+      <!-- Zone caméra -->
+      <div class="space-y-2">
+        <div class="relative rounded-xl overflow-hidden bg-slate-950 border border-slate-800 aspect-[4/3] flex items-center justify-center">
+          <video id="barcode-video" class="w-full h-full object-cover hidden" playsinline muted autoplay></video>
+          <div id="barcode-qr-reader" class="w-full h-full hidden"></div>
+          <div id="barcode-camera-placeholder" class="text-center p-4 space-y-2">
+            <div class="text-2xl">📷</div>
+            <p class="text-xs text-slate-400">Caméra inactive</p>
+            <button id="btn-start-camera" type="button" class="px-3.5 py-1.5 rounded-xl bg-violet-500/20 hover:bg-violet-500/30 text-violet-200 border border-violet-400/40 text-xs font-semibold cursor-pointer transition">
+              Activer la caméra
+            </button>
+          </div>
+          <div id="barcode-reticle" class="hidden pointer-events-none absolute inset-x-8 top-1/2 -translate-y-1/2 h-24 rounded-xl border-2 border-cyan-400/75 shadow-[0_0_24px_rgba(34,211,238,0.3)]"></div>
+        </div>
+        <div class="flex items-center justify-between gap-2 text-[11px]">
+          <span id="barcode-scan-status" class="text-cyan-300 font-mono truncate">En attente d'un code ISBN / EAN...</span>
+          <div class="flex items-center gap-3 shrink-0">
+            <a id="btn-open-outside-iframe" href="#" target="_blank" rel="noopener noreferrer" class="hidden text-cyan-300 hover:text-cyan-200 underline font-semibold">
+              Ouvrir hors cadre
+            </a>
+            <button id="btn-stop-camera" type="button" class="hidden text-rose-300 hover:text-rose-200 font-semibold cursor-pointer">
+              Arrêter caméra
+            </button>
+          </div>
+        </div>
+        <p id="barcode-env-hint" class="text-[10px] text-slate-400 leading-snug"></p>
+      </div>
+
+      <!-- Saisie manuelle ou photo de secours -->
+      <div class="flex flex-col sm:flex-row gap-2 pt-1 border-t border-slate-800/80">
+        <input id="barcode-manual-input" type="text" inputmode="numeric" placeholder="ISBN / EAN (ex. 9782344056199)" class="flex-1 rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs font-mono text-white placeholder-slate-500 focus:outline-none focus:border-violet-400" />
+        <button id="btn-lookup-isbn" type="button" class="px-3.5 py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 border border-cyan-400/40 text-xs font-semibold cursor-pointer transition whitespace-nowrap">
+          🔍 Rechercher ISBN
+        </button>
+        <label class="px-3 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold cursor-pointer transition text-center whitespace-nowrap">
+          🖼️ Photo
+          <input id="barcode-image-input" type="file" accept="image/*" capture="environment" class="hidden" />
+        </label>
+      </div>
+
+      <!-- Confirmation avant ajout -->
+      <form id="barcode-confirm-form" class="hidden rounded-xl bg-slate-950/80 border border-emerald-500/30 p-4 space-y-3">
+        <div class="flex items-start gap-3">
+          <div id="barcode-preview-cover" class="w-12 h-16 rounded-lg overflow-hidden bg-slate-900 border border-slate-800 shrink-0 flex items-center justify-center text-[10px] font-mono text-slate-500">
+            ISBN
+          </div>
+          <div class="flex-1 min-w-0 space-y-2">
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-300 mb-1">Titre de la série détecté (modifiable)</label>
+              <input id="barcode-serie-title" list="series-datalist" type="text" required class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-400" />
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-300 mb-1">Numéro de tome</label>
+                <input id="barcode-tome-number" type="number" min="0" required class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-1.5 text-xs font-mono text-white focus:outline-none focus:border-emerald-400" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-300 mb-1">Statut</label>
+                <select id="barcode-tome-status" class="w-full rounded-xl bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-400">
+                  <option value="À lire">À lire</option>
+                  <option value="En cours">En cours</option>
+                  <option value="Lu">Lu</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+        <input id="barcode-cover-url" type="hidden" />
+        <div id="barcode-raw-meta" class="text-[11px] text-slate-400 truncate"></div>
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" id="btn-barcode-rescan" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300 cursor-pointer">
+            Nouveau scan
+          </button>
+          <button type="submit" class="px-4 py-1.5 rounded-xl bg-emerald-500/25 hover:bg-emerald-500/35 text-emerald-200 border border-emerald-400/40 text-xs font-semibold cursor-pointer">
+            ✓ Ajouter à la bibliothèque
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'ma_mangatheque_v1';
+    const CHECKED_COVERS_KEY = 'tachkun_checked_no_cover_v1';
+    const ISBN_CACHE_KEY = 'mangatach_isbn_cache_v1';
+
+    const KNOWN_FR_ISBN = {
+      '9782385031718': {
+        title: 'Moonlit Fantasy - Tome 5',
+        subtitle: 'Tsukimichi - Moonlit Fantasy (Meian)',
+        coverUrl: '',
+        source: 'Catalogue FR intégré',
+      },
+    };
+
+    const INITIAL_DATA = [
+      { serie: '009 Re:Cyborg', format: 'Standard', totalParu: 6, apiStatus: 'FINISHED', genres: ['Seinen', 'Sci-Fi', 'Action'], tomes: [1, 2].map((n) => ({ tome: n, statut: 'À lire' })) },
+      { serie: '86 (Eighty Six)', format: 'Standard', totalParu: 3, apiStatus: 'CANCELLED', genres: ['Seinen', 'Sci-Fi', 'Action'], tomes: [{ tome: 1, statut: 'Lu' }] },
+      { serie: 'Apparently, Disillusioned Adventurers Will Save the World', format: 'Standard', totalParu: 6, apiStatus: 'FINISHED', genres: ['Fantasy', 'Action', 'Comédie'], tomes: [1, 2, 3, 5].map((n) => ({ tome: n, statut: 'À lire' })) },
+      { serie: "Archdemon's Dilemma", format: 'Standard', totalParu: 12, apiStatus: 'RELEASING', genres: ['Fantasy', 'Romance', 'Action'], tomes: [1, 2, 3, 4, 5, 6, 7, 9, 10].map((n) => ({ tome: n, statut: 'À lire' })) },
+      { serie: 'Baltzar', format: 'Standard', totalParu: 12, apiStatus: 'RELEASING', genres: ['Seinen', 'Action'], tomes: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => ({ tome: n, statut: 'À lire' })) },
+      { serie: 'Black Lagoon', format: 'Standard', totalParu: 13, apiStatus: 'RELEASING', genres: ['Seinen', 'Action'], tomes: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].map((n) => ({ tome: n, statut: 'À lire' })) },
+      { serie: 'Bleach (Édition Deluxe)', format: 'Édition Deluxe', totalParu: 2, apiStatus: 'RELEASING', genres: ['Shonen', 'Action', 'Fantasy'], tomes: [1, 2].map((n) => ({ tome: n, statut: 'À lire' })) },
+      { serie: "Chillin' Life in a Different World", format: 'Standard', totalParu: 13, apiStatus: 'RELEASING', genres: ['Isekai', 'Fantasy', 'Slice of Life'], tomes: [1, 2, 3, 4, 5, 6, 7, 8, 10].map((n) => ({ tome: n, statut: 'À lire' })) },
+      { serie: 'DanMachi - Familia Chronicle', format: 'Standard', totalParu: 6, apiStatus: 'FINISHED', genres: ['Shonen', 'Fantasy', 'Action'], tomes: [1, 2, 3, 4, 5, 6].map((n) => ({ tome: n, statut: 'À lire' })) },
+      { serie: 'DanMachi - Sword Oratoria', format: 'Standard', totalParu: 23, apiStatus: 'RELEASING', genres: ['Shonen', 'Fantasy', 'Action'], tomes: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => ({ tome: n, statut: 'À lire' })) },
+      { serie: 'Dragon Ball (Édition Double)', format: 'Édition Double', totalParu: 21, apiStatus: 'FINISHED', genres: ['Shonen', 'Action', 'Comédie'], tomes: Array.from({ length: 21 }, (_, idx) => ({ tome: idx + 1, statut: 'Lu' })) },
+      { serie: 'Egregor', format: 'Standard', totalParu: 16, apiStatus: 'RELEASING', genres: ['Shonen', 'Fantasy', 'Action'], tomes: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14].map((n) => ({ tome: n, statut: 'À lire' })) },
+      { serie: 'Failure Frame', format: 'Standard', totalParu: 13, apiStatus: 'RELEASING', genres: ['Isekai', 'Fantasy', 'Action'], tomes: [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ({ tome: n, statut: 'À lire' })) },
+      { serie: 'Fun Territory Defense', format: 'Standard', totalParu: 7, apiStatus: 'RELEASING', genres: ['Isekai', 'Fantasy', 'Slice of Life'], tomes: [1, 2, 3, 4, 5, 6].map((n) => ({ tome: n, statut: 'À lire' })) },
+      { serie: 'Game of Familia', format: 'Standard', totalParu: 13, apiStatus: 'RELEASING', genres: ['Isekai', 'Fantasy', 'Ecchi'], tomes: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ tome: n, statut: 'À lire' })) },
+      { serie: 'Gannibal', format: 'Standard', totalParu: 13, apiStatus: 'FINISHED', genres: ['Seinen', 'Thriller'], tomes: [1, 2, 3, 5, 7, 9, 10, 11, 13].map((n) => ({ tome: n, statut: 'À lire' })) },
+      { serie: 'Grand Blue', format: 'Standard', totalParu: 24, apiStatus: 'RELEASING', genres: ['Seinen', 'Comédie', 'Slice of Life', 'Ecchi'], tomes: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 20].map((n) => ({ tome: n, statut: n <= 2 ? 'Lu' : 'À lire' })) },
+      { serie: 'GTO (Great Teacher Onizuka)', format: 'Standard', totalParu: 25, apiStatus: 'FINISHED', genres: ['Shonen', 'Comédie', 'Ecchi'], tomes: [{ tome: 16, statut: 'À lire' }] },
+      { serie: 'Hell Mode', format: 'Standard', totalParu: 6, apiStatus: 'RELEASING', genres: ['Isekai', 'Fantasy', 'Action'], tomes: [1, 2, 3, 4].map((n) => ({ tome: n, statut: 'À lire' })) },
+      { serie: 'Idol x Idol Story!', format: 'Standard', totalParu: 5, apiStatus: 'RELEASING', genres: ['Sport / Idols', 'Slice of Life'], tomes: [1, 2].map((n) => ({ tome: n, statut: 'À lire' })) },
+      { serie: 'Isekai Samurai', format: 'Standard', totalParu: 5, apiStatus: 'RELEASING', genres: ['Isekai', 'Action', 'Comédie'], tomes: [1, 2, 3].map((n) => ({ tome: n, statut: 'À lire' })) },
+      { serie: 'Jormungand', format: 'Standard', totalParu: 11, apiStatus: 'FINISHED', genres: ['Seinen', 'Action'], tomes: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((n) => ({ tome: n, statut: 'À lire' })) },
+      { serie: 'Konosuba', format: 'Standard', totalParu: 20, apiStatus: 'RELEASING', genres: ['Isekai', 'Comédie', 'Fantasy', 'Ecchi'], tomes: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16].map((n) => ({ tome: n, statut: 'À lire' })) },
+      { serie: 'Kyûki no Adabana', format: 'Standard', totalParu: 4, apiStatus: 'FINISHED', genres: ['Seinen', 'Thriller', 'Action'], tomes: [1, 2, 3].map((n) => ({ tome: n, statut: 'À lire' })) },
+      { serie: "Les 7 Ninjas d'Efu", format: 'Standard', totalParu: 10, apiStatus: 'FINISHED', genres: ['Seinen', 'Action'], tomes: [1, 2, 3, 4, 5, 6, 7, 9, 10].map((n) => ({ tome: n, statut: 'À lire' })) },
+      { serie: 'Les Allumés du Conseil !', format: 'Standard', totalParu: 6, apiStatus: 'RELEASING', genres: ['Shonen', 'Comédie', 'Slice of Life', 'Ecchi'], tomes: [1, 2, 3, 4].map((n) => ({ tome: n, statut: 'À lire' })) },
+      { serie: 'Loner Life in Another World', format: 'Standard', totalParu: 22, apiStatus: 'RELEASING', genres: ['Isekai', 'Fantasy', 'Comédie'], tomes: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 13, 14, 16].map((n) => ({ tome: n, statut: 'À lire' })) },
+      { serie: 'Magical Buffs', format: 'Standard', totalParu: 7, apiStatus: 'RELEASING', genres: ['Fantasy', 'Action'], tomes: [1, 2, 3, 4].map((n) => ({ tome: n, statut: 'À lire' })) },
+      { serie: "Masamune-kun's Revenge", format: 'Standard', totalParu: 11, apiStatus: 'RELEASING', genres: ['Shonen', 'Romance', 'Comédie'], tomes: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((n) => ({ tome: n, statut: 'À lire' })) },
+      { serie: 'Moonlit Fantasy', format: 'Standard', totalParu: 9, apiStatus: 'RELEASING', genres: ['Isekai', 'Fantasy', 'Comédie'], tomes: [1, 2, 5, 7, 8].map((n) => ({ tome: n, statut: 'À lire' })) },
+      { serie: 'Reborn to Master the Blade', format: 'Standard', totalParu: 5, apiStatus: 'RELEASING', genres: ['Fantasy', 'Action'], tomes: [1, 2, 3, 4].map((n) => ({ tome: n, statut: 'À lire' })) },
+      { serie: 'Sister and Giant', format: 'Standard', totalParu: 5, apiStatus: 'RELEASING', genres: ['Isekai', 'Fantasy', 'Action'], tomes: [1, 2].map((n) => ({ tome: n, statut: 'À lire' })) },
+      { serie: 'Solo Leveling', format: 'Standard', totalParu: 19, apiStatus: 'FINISHED', genres: ['Action', 'Fantasy'], tomes: [{ tome: 1, statut: 'Lu' }] },
+      { serie: 'Spy x Family', format: 'Standard', totalParu: 17, apiStatus: 'RELEASING', genres: ['Shonen', 'Action', 'Comédie'], tomes: [5, 6].map((n) => ({ tome: n, statut: 'À lire' })) },
+      { serie: 'Succubus & Hitman', format: 'Standard', totalParu: 7, apiStatus: 'RELEASING', genres: ['Seinen', 'Action', 'Fantasy', 'Ecchi'], tomes: [1, 2, 3, 4, 5].map((n) => ({ tome: n, statut: 'À lire' })) },
+      { serie: 'Temple', format: 'Standard', totalParu: 10, apiStatus: 'RELEASING', genres: ['Seinen', 'Comédie', 'Romance', 'Ecchi'], tomes: [1, 2, 3, 4].map((n) => ({ tome: n, statut: 'À lire' })) },
+      { serie: 'The Breaker', format: 'Standard', totalParu: 5, apiStatus: 'FINISHED', genres: ['Action', 'Seinen'], tomes: [1, 2, 3, 4, 5].map((n) => ({ tome: n, statut: 'À lire' })) },
+      { serie: 'The Most Notorious "Talker" Runs the World\'s Greatest Clan', format: 'Standard', totalParu: 11, apiStatus: 'RELEASING', genres: ['Fantasy', 'Action'], tomes: [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ({ tome: n, statut: 'À lire' })) },
+      { serie: 'The New Gate', format: 'Standard', totalParu: 12, apiStatus: 'RELEASING', genres: ['Isekai', 'Fantasy', 'Action'], tomes: [1, 2, 3, 4, 5, 6].map((n) => ({ tome: n, statut: 'À lire' })) },
+      { serie: "The World's Finest Assassin", format: 'Standard', totalParu: 5, apiStatus: 'RELEASING', genres: ['Isekai', 'Action', 'Fantasy'], tomes: [1, 2, 3, 4].map((n) => ({ tome: n, statut: 'À lire' })) },
+      { serie: 'Witch Family!', format: 'Standard', totalParu: 5, apiStatus: 'RELEASING', genres: ['Fantasy', 'Slice of Life', 'Comédie'], tomes: [1, 2, 3, 4].map((n) => ({ tome: n, statut: 'À lire' })) },
+      { serie: 'Yu-Gi-Oh! (Édition Millénium)', format: 'Édition Millénium', totalParu: 3, apiStatus: 'RELEASING', genres: ['Shonen', 'Action', 'Fantasy'], tomes: [1, 2].map((n) => ({ tome: n, statut: 'À lire' })) },
+    ];
+
+    const FR_OVERRIDES = Object.fromEntries(
+      INITIAL_DATA.map((s) => [s.serie, { totalParu: s.totalParu, apiStatus: s.apiStatus }])
+    );
+
+    const DEFAULT_GENRES_BY_SERIE = Object.fromEntries(
+      INITIAL_DATA.map((s) => [s.serie.toLowerCase(), s.genres])
+    );
+
+    let collection = [];
+    let activeTab = 'series';
+    let checkedNoCover = new Set();
+    let isbnCache = {};
+    let hideEcchi = false;
+
+    let barcodeStream = null;
+    let barcodeLoopId = null;
+    let barcodeQrInstance = null;
+    let barcodeZxingReader = null;
+    let barcodeBusy = false;
+    let lastScannedCode = '';
+    let lastScannedAt = 0;
+
+    const COVER_ALIASES = {
+      "apparently, disillusioned adventurers will save the world": [
+        "Ningen Fushin no Boukensha-tachi ga Sekai o Sukuu you desu",
+        "Ningen Fushin",
+      ],
+      "archdemon's dilemma": [
+        "Maou no Ore ga Dorei Elf o Yome ni Shitanda ga, Dou Medereba ii?",
+        "An Archdemon's Dilemma: How to Love Your Elf Bride",
+      ],
+      "chillin' life in a different world": [
+        "Chillin' in My 30s After Getting Fired from the Demon King's Army",
+        "Kaiko sareta Ankoku Heishi (30-dai) no Slow na Second Life",
+      ],
+      "danmachi - familia chronicle": [
+        "Dungeon ni Deai o Motomeru no wa Machigatteiru Darou ka Gaiden: Familia Chronicle",
+        "Familia Chronicle",
+      ],
+      "danmachi - sword oratoria": [
+        "Dungeon ni Deai o Motomeru no wa Machigatteiru Darou ka Gaiden: Sword Oratoria",
+        "Sword Oratoria",
+      ],
+      "failure frame": [
+        "Hazurewaku no Joutai Ijou Skill de Saikyou ni Natta Ore ga Subete o Juurin suru made",
+        "Failure Frame: I Became the Strongest and Annihilated Everything With Low-Level Spells",
+      ],
+      "fun territory defense": [
+        "Okiraku Ryoushu no Tanoshii Ryouchi Bouei",
+        "Easygoing Territory Defense by the Optimistic Lord",
+      ],
+      "game of familia": [
+        "Kakegurui",
+        "Game of Familia: Kazoku Senki",
+      ],
+      "gto (great teacher onizuka)": [
+        "Great Teacher Onizuka",
+        "GTO",
+      ],
+      "hell mode": [
+        "Hell Mode: Yarikomi Suki no Gamer wa Hai Settei no Isekai de Musou suru",
+      ],
+      "idol x idol story!": [
+        "Oshi ga Budoukan Ittekuretara Shinu",
+        "Idol x Idol Story",
+      ],
+      "kyûki no adabana": [
+        "Kyuuki no Adabana",
+        "Adabana",
+      ],
+      "les 7 ninjas d'efu": [
+        "Efu no Shichinin",
+        "Seven Ninjas of Efu",
+      ],
+      "les allumés du conseil !": [
+        "Seitokai ni mo Ana wa Aru!",
+        "There Are Holes in the Student Council",
+      ],
+      "loner life in another world": [
+        "Hitoribocchi no Isekai Kouryaku",
+        "Loner Life in Another World",
+      ],
+      "magical buffs": [
+        "Mahou",
+        "Buff",
+      ],
+      "moonlit fantasy": [
+        "Tsuki ga Michibiku Isekai Douchuu",
+        "Tsukimichi: Moonlit Fantasy",
+      ],
+      "reborn to master the blade": [
+        "Eiyuu Ou, Bu o Kiwameru Tame Tenseisu",
+        "Reborn to Master the Blade: From Hero-King to Extraordinary Squire",
+      ],
+      "sister and giant": [
+        "Ane to Kyojin",
+        "Ane Naru Mono",
+      ],
+      "the most notorious \"talker\" runs the world's greatest clan": [
+        "Saikyou no Shien-shoku \"Wajutsushi\" Dearu Ore wa Sekai Saikyou Clan o Shitagaeru",
+        "The Most Notorious \"Talker\" Runs the World's Greatest Clan",
+      ],
+      "the new gate": [
+        "The New Gate",
+      ],
+      "the world's finest assassin": [
+        "Sekai Saikou no Ansatsusha, Isekai aristocratic ni Tensei suru",
+        "The World's Finest Assassin Gets Reincarnated in Another World as an Aristocrat",
+      ],
+      "witch family!": [
+        "Majo",
+        "Witch",
+      ],
+    };
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function inferFormat(title) {
+      const low = String(title || '').toLowerCase();
+      if (low.includes('double')) return 'Édition Double';
+      if (low.includes('deluxe')) return 'Édition Deluxe';
+      if (low.includes('millénium') || low.includes('millenium')) return 'Édition Millénium';
+      return 'Standard';
+    }
+
+    function parseGenresList(raw) {
+      if (Array.isArray(raw)) {
+        return Array.from(new Set(raw.map((g) => String(g || '').trim()).filter(Boolean)));
+      }
+      if (typeof raw === 'string') {
+        return Array.from(new Set(raw.split(/[,;]+/).map((g) => g.trim()).filter(Boolean)));
+      }
+      return [];
+    }
+
+    function showToast(msg, type = 'info') {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden', 'border-cyan-400/40', 'border-emerald-400/40', 'border-rose-400/40');
+      if (type === 'success') el.classList.add('border-emerald-400/40');
+      else if (type === 'error') el.classList.add('border-rose-400/40');
+      else el.classList.add('border-cyan-400/40');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.add('hidden'), 3200);
+    }
+
+    function setApiStatus(text, state = 'working') {
+      const bar = document.getElementById('api-status-bar');
+      const txt = document.getElementById('api-status-text');
+      const dot = document.getElementById('api-status-dot');
+      bar.classList.remove('hidden');
+      txt.textContent = text;
+      dot.className = 'w-2 h-2 rounded-full shrink-0 ' + (
+        state === 'done' ? 'bg-emerald-400' : state === 'error' ? 'bg-rose-400' : 'bg-cyan-400 animate-pulse'
+      );
+    }
+
+    function loadCheckedNoCover() {
+      try {
+        const raw = localStorage.getItem(CHECKED_COVERS_KEY);
+        const arr = raw ? JSON.parse(raw) : [];
+        checkedNoCover = new Set(Array.isArray(arr) ? arr : []);
+      } catch (_) {
+        checkedNoCover = new Set();
+      }
+    }
+
+    function saveCheckedNoCover() {
+      try {
+        localStorage.setItem(CHECKED_COVERS_KEY, JSON.stringify(Array.from(checkedNoCover)));
+      } catch (_) {}
+    }
+
+    function loadIsbnCache() {
+      try {
+        const raw = localStorage.getItem(ISBN_CACHE_KEY);
+        const parsed = raw ? JSON.parse(raw) : {};
+        isbnCache = parsed && typeof parsed === 'object' ? parsed : {};
+      } catch (_) {
+        isbnCache = {};
+      }
+    }
+
+    function saveIsbnCache() {
+      try {
+        localStorage.setItem(ISBN_CACHE_KEY, JSON.stringify(isbnCache));
+      } catch (_) {}
+    }
+
+    function isbn13ToIsbn10(isbn13) {
+      const code = String(isbn13 || '').replace(/[^0-9]/g, '');
+      if (!/^97[89]\d{10}$/.test(code)) return '';
+      const core9 = code.slice(3, 12);
+      let sum = 0;
+      for (let i = 0; i < 9; i++) {
+        sum += parseInt(core9[i], 10) * (10 - i);
+      }
+      const rem = (11 - (sum % 11)) % 11;
+      return `${core9}${rem === 10 ? 'X' : String(rem)}`;
+    }
+
+    function normalizeImportedSeries(rawList) {
+      const map = new Map();
+      (rawList || []).forEach((item) => {
+        if (!item || !item.serie) return;
+        const name = String(item.serie).trim();
+        if (!name) return;
+        const fmt = item.format || inferFormat(name);
+        const tomesArr = Array.isArray(item.tomes) ? item.tomes : [];
+        const cleanTomes = tomesArr
+          .map((t) => ({
+            tome: Number(t.tome),
+            statut: ['Lu', 'En cours', 'À lire'].includes(t.statut) ? t.statut : 'À lire',
+          }))
+          .filter((t) => !Number.isNaN(t.tome) && t.tome > 0)
+          .sort((a, b) => a.tome - b.tome);
+
+        const parsedGenres = parseGenresList(item.genres);
+        const fallbackGenres = DEFAULT_GENRES_BY_SERIE[name.toLowerCase()] || [];
+
+        map.set(name, {
+          serie: name,
+          format: fmt,
+          totalParu: typeof item.totalParu === 'number' && item.totalParu > 0 ? item.totalParu : null,
+          apiStatus: item.apiStatus || '',
+          apiUrl: item.apiUrl || '',
+          coverUrl: item.coverUrl || '',
+          genres: parsedGenres.length > 0 ? parsedGenres : fallbackGenres,
+          tomes: cleanTomes,
+        });
+      });
+      return Array.from(map.values()).sort((a, b) => a.serie.localeCompare(b.serie, 'fr'));
+    }
+
+    function ensureBaseSeriesPresent() {
+      const byName = new Map(collection.map((s) => [s.serie.toLowerCase(), s]));
+      let changed = false;
+      INITIAL_DATA.forEach((baseItem) => {
+        const key = baseItem.serie.toLowerCase();
+        if (!byName.has(key)) {
+          collection.push(JSON.parse(JSON.stringify(baseItem)));
+          changed = true;
+        } else {
+          const existing = byName.get(key);
+          if (!Array.isArray(existing.genres) || existing.genres.length === 0) {
+            existing.genres = [...baseItem.genres];
+            changed = true;
+          }
+          if (baseItem.serie === 'The Breaker') {
+            if (existing.totalParu !== 5 || existing.apiStatus !== 'FINISHED') {
+              existing.totalParu = 5;
+              existing.apiStatus = 'FINISHED';
+              changed = true;
+            }
+          }
+        }
+      });
+      if (changed) {
+        collection.sort((a, b) => a.serie.localeCompare(b.serie, 'fr'));
+      }
+      return changed;
+    }
+
+    function loadCollection() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            collection = normalizeImportedSeries(parsed);
+            ensureBaseSeriesPresent();
+            return;
+          }
+        }
+      } catch (_) {}
+      collection = normalizeImportedSeries(INITIAL_DATA);
+      saveCollection();
+    }
+
+    function saveCollection() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(collection));
+      } catch (_) {}
+    }
+
+    function getMissingVolumes(serieObj) {
+      const owned = new Set(serieObj.tomes.map((t) => Number(t.tome)));
+      const maxOwned = serieObj.tomes.reduce((m, t) => Math.max(m, Number(t.tome) || 0), 0);
+      const upper = typeof serieObj.totalParu === 'number' && serieObj.totalParu > 0
+        ? Math.max(serieObj.totalParu, maxOwned)
+        : maxOwned;
+      const missing = [];
+      for (let i = 1; i <= upper; i++) {
+        if (!owned.has(i)) missing.push(i);
+      }
+      return missing;
+    }
+
+    function parseVolumeRanges(str) {
+      const set = new Set();
+      String(str || '')
+        .split(/[,;\s]+/)
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .forEach((part) => {
+          const rangeMatch = part.match(/^(\d+)\s*-\s*(\d+)$/);
+          if (rangeMatch) {
+            const start = parseInt(rangeMatch[1], 10);
+            const end = parseInt(rangeMatch[2], 10);
+            if (start > 0 && end >= start && end - start < 500) {
+              for (let n = start; n <= end; n++) set.add(n);
+            }
+          } else if (/^\d+$/.test(part)) {
+            const n = parseInt(part, 10);
+            if (n > 0) set.add(n);
+          }
+        });
+      return Array.from(set).sort((a, b) => a - b);
+    }
+
+    function formatRangesSummary(tomesArr) {
+      if (!tomesArr || tomesArr.length === 0) return 'Aucun tome';
+      const nums = tomesArr.map((t) => Number(t.tome)).sort((a, b) => a - b);
+      const ranges = [];
+      let start = nums[0];
+      let prev = nums[0];
+      for (let i = 1; i <= nums.length; i++) {
+        const cur = nums[i];
+        if (cur === prev + 1) {
+          prev = cur;
+        } else {
+          ranges.push(start === prev ? `${start}` : `${start}-${prev}`);
+          start = cur;
+          prev = cur;
+        }
+      }
+      return ranges.join(', ');
+    }
+
+    function cycleStatus(current) {
+      if (current === 'À lire') return 'En cours';
+      if (current === 'En cours') return 'Lu';
+      return 'À lire';
+    }
+
+    function statusBadgeClasses(statut) {
+      if (statut === 'Lu') return 'bg-emerald-500/15 text-emerald-300 border-emerald-400/35';
+      if (statut === 'En cours') return 'bg-cyan-500/15 text-cyan-300 border-cyan-400/35';
+      return 'bg-slate-800/90 text-slate-300 border-slate-700';
+    }
+
+    function getFilteredSeries() {
+      const q = (document.getElementById('filter-search').value || '').trim().toLowerCase();
+      const fmt = document.getElementById('filter-format').value;
+      const st = document.getElementById('filter-status').value;
+      const selectedGenre = document.getElementById('filter-genre').value;
+
+      return collection.filter((s) => {
+        if (q && !s.serie.toLowerCase().includes(q)) return false;
+        const sFmt = s.format || inferFormat(s.serie);
+        if (fmt !== 'ALL' && sFmt !== fmt) return false;
+
+        const sGenres = Array.isArray(s.genres) ? s.genres : [];
+        const hasEcchi = sGenres.some((g) => String(g).toLowerCase() === 'ecchi');
+        if (hideEcchi && hasEcchi) return false;
+        if (selectedGenre !== 'ALL' && !sGenres.includes(selectedGenre)) return false;
+
+        const totalOwned = s.tomes.length;
+        const readCount = s.tomes.filter((t) => t.statut === 'Lu').length;
+        const missingCount = getMissingVolumes(s).length;
+
+        if (st === 'UNREAD_ONLY' && readCount >= totalOwned) return false;
+        if (st === 'COMPLETED_READ' && (totalOwned === 0 || readCount < totalOwned)) return false;
+        if (st === 'MISSING_ONLY' && missingCount === 0) return false;
+        return true;
+      });
+    }
+
+    function renderKPIs() {
+      let owned = 0;
+      let read = 0;
+      let unread = 0;
+      let missing = 0;
+
+      collection.forEach((s) => {
+        owned += s.tomes.length;
+        read += s.tomes.filter((t) => t.statut === 'Lu').length;
+        unread += s.tomes.filter((t) => t.statut !== 'Lu').length;
+        missing += getMissingVolumes(s).length;
+      });
+
+      document.getElementById('kpi-series').textContent = collection.length;
+      document.getElementById('kpi-owned').textContent = owned;
+      document.getElementById('kpi-read').textContent = read;
+      document.getElementById('kpi-unread').textContent = unread;
+      document.getElementById('kpi-missing').textContent = missing;
+    }
+
+    function updateFilteredSeriesCount() {
+      const count = getFilteredSeries().length;
+      const badge = document.getElementById('filter-series-count');
+      if (badge) {
+        badge.textContent = `${count} ${count > 1 ? 'séries' : 'série'}`;
+      }
+    }
+
+    function renderSeriesView() {
+      const grid = document.getElementById('series-grid');
+      const list = getFilteredSeries();
+      updateFilteredSeriesCount();
+
+      if (list.length === 0) {
+        grid.innerHTML = `<div class="col-span-full rounded-2xl glass-hud border border-slate-800 p-10 text-center text-slate-400 text-sm">Aucune série ne correspond aux filtres actifs.</div>`;
+        return;
+      }
+
+      grid.innerHTML = list.map((s) => {
+        const totalOwned = s.tomes.length;
+        const readCount = s.tomes.filter((t) => t.statut === 'Lu').length;
+        const totalRef = (typeof s.totalParu === 'number' && s.totalParu > 0)
+          ? Math.max(s.totalParu, totalOwned)
+          : totalOwned;
+        const pct = totalRef > 0 ? Math.round((readCount / totalRef) * 100) : 0;
+        const missing = getMissingVolumes(s);
+        const fmt = s.format || inferFormat(s.serie);
+        const sGenres = Array.isArray(s.genres) ? s.genres : [];
+        const genreBadges = sGenres.map((g) => {
+          const isEcchi = String(g).toLowerCase() === 'ecchi';
+          const cls = isEcchi
+            ? 'bg-pink-500/20 text-pink-300 border-pink-400/45 font-semibold'
+            : 'bg-violet-500/15 text-violet-200 border-violet-400/30';
+          return `<span class="text-[10px] font-mono px-2 py-0.5 rounded-md border ${cls}">${escapeHtml(g)}</span>`;
+        }).join('');
+        const statusBadge = s.apiStatus === 'FINISHED'
+          ? `<span class="text-[10px] font-mono px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Terminé</span>`
+          : s.apiStatus === 'RELEASING'
+          ? `<span class="text-[10px] font-mono px-2 py-0.5 rounded-md bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">En cours</span>`
+          : s.apiStatus === 'CANCELLED'
+          ? `<span class="text-[10px] font-mono px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/30">Arrêté</span>`
+          : '';
+        const paruLabel = typeof s.totalParu === 'number' && s.totalParu > 0
+          ? `${s.totalParu} tome(s) paru(s)`
+          : (s.apiStatus === 'RELEASING' ? 'En cours (total non précisé)' : 'Total paru inconnu');
+
+        const coverHtml = s.coverUrl
+          ? `<img src="${escapeHtml(s.coverUrl)}" alt="${escapeHtml(s.serie)}" class="cover-img" loading="lazy" />`
+          : `<div class="w-full h-full flex items-center justify-center bg-gradient-to-br from-slate-800 to-slate-950 text-cyan-300 font-display font-bold text-lg">${escapeHtml(s.serie.slice(0, 2).toUpperCase())}</div>`;
+
+        return `
+          <article class="hud-card rounded-2xl glass-hud border border-slate-800/90 p-4 flex gap-4">
+            <div class="w-20 h-28 rounded-xl overflow-hidden border border-slate-700/80 shrink-0 bg-slate-900">
+              ${coverHtml}
+            </div>
+            <div class="flex-1 min-w-0 flex flex-col justify-between gap-2">
+              <div>
+                <div class="flex items-start justify-between gap-2">
+                  <h3 class="font-display font-bold text-white text-sm sm:text-base leading-snug truncate" title="${escapeHtml(s.serie)}">${escapeHtml(s.serie)}</h3>
+                  <div class="flex items-center gap-1 shrink-0">
+                    <button type="button" data-action="quick-add-modal" data-serie="${escapeHtml(s.serie)}" title="Ajouter un tome précis ou un manquant (ex. tome 8)" class="px-2 py-0.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-200 border border-cyan-400/35 text-[11px] font-semibold cursor-pointer">
+                      + Tome
+                    </button>
+                    <button type="button" data-action="edit-serie" data-serie="${escapeHtml(s.serie)}" title="Paramètres de la série" class="px-2 py-0.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs cursor-pointer">
+                      ⚙
+                    </button>
+                  </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5 mt-1">
+                  <span class="text-[10px] font-mono px-2 py-0.5 rounded-md bg-slate-900 text-slate-300 border border-slate-800">${escapeHtml(fmt)}</span>
+                  ${genreBadges}
+                  ${statusBadge}
+                  <span class="text-[10px] font-mono text-slate-400">${escapeHtml(paruLabel)}</span>
+                </div>
+                <p class="text-xs text-slate-300 mt-2 truncate" title="${escapeHtml(formatRangesSummary(s.tomes))}">
+                  Possédés : <span class="font-mono text-cyan-200">${escapeHtml(formatRangesSummary(s.tomes))}</span>
+                </p>
+                ${missing.length > 0 ? `<p class="text-[11px] text-amber-300/90 mt-0.5 font-mono truncate">Manquant(s) : ${escapeHtml(missing.slice(0, 8).join(', '))}${missing.length > 8 ? '…' : ''}</p>` : ''}
+              </div>
+
+              <div class="space-y-2 pt-1">
+                <div class="flex items-center justify-between text-[11px] font-mono">
+                  <span class="text-emerald-300">Lus : ${readCount}/${totalRef}</span>
+                  <span class="text-slate-400">${pct}%</span>
+                </div>
+                <div class="w-full h-1.5 rounded-full bg-slate-900 overflow-hidden">
+                  <div class="h-full neon-bar bg-gradient-to-r from-cyan-400 to-emerald-400" style="width: ${pct}%"></div>
+                </div>
+
+                <div class="flex items-center justify-end gap-1.5 pt-1">
+                  <button type="button" data-action="remove-last-tome" data-serie="${escapeHtml(s.serie)}" title="Retirer le dernier tome" aria-label="Retirer le dernier tome" class="w-8 h-7 flex items-center justify-center rounded-lg bg-slate-900/70 hover:bg-rose-500/15 text-slate-400 hover:text-rose-300 border border-slate-800 hover:border-rose-400/30 text-sm font-mono cursor-pointer transition">
+                    −
+                  </button>
+                  <button type="button" data-action="add-next-tome" data-serie="${escapeHtml(s.serie)}" title="Ajouter le tome suivant" aria-label="Ajouter le tome suivant" class="px-2.5 h-7 flex items-center justify-center rounded-lg bg-slate-900/70 hover:bg-emerald-500/15 text-emerald-300/90 hover:text-emerald-200 border border-slate-800 hover:border-emerald-400/35 text-xs font-mono font-semibold cursor-pointer transition">
+                    +1
+                  </button>
+                </div>
+              </div>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    function renderVolumesView() {
+      const list = getFilteredSeries();
+      const rows = [];
+      list.forEach((s) => {
+        const fmt = s.format || inferFormat(s.serie);
+        s.tomes.forEach((t) => {
+          rows.push({ serie: s.serie, tome: t.tome, format: fmt, statut: t.statut });
+        });
+      });
+
+      document.getElementById('volumes-count-badge').textContent = `${rows.length} tome(s)`;
+      const tbody = document.getElementById('volumes-tbody');
+
+      if (rows.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" class="py-8 text-center text-slate-400">Aucun tome à afficher.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = rows.slice(0, 400).map((r) => `
+        <tr class="hover:bg-slate-900/60">
+          <td class="py-2.5 px-4 font-medium text-white">${escapeHtml(r.serie)}</td>
+          <td class="py-2.5 px-4 font-mono text-cyan-300">Tome ${r.tome}</td>
+          <td class="py-2.5 px-4 text-xs text-slate-400">${escapeHtml(r.format)}</td>
+          <td class="py-2.5 px-4">
+            <button type="button" data-action="toggle-tome" data-serie="${escapeHtml(r.serie)}" data-tome="${r.tome}" class="px-2.5 py-1 rounded-lg border text-xs font-semibold cursor-pointer ${statusBadgeClasses(r.statut)}">
+              ${escapeHtml(r.statut)}
+            </button>
+          </td>
+          <td class="py-2.5 px-4 text-right">
+            <button type="button" data-action="delete-tome" data-serie="${escapeHtml(r.serie)}" data-tome="${r.tome}" title="Supprimer ce tome" class="px-2 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-400/30 text-xs cursor-pointer">
+              ✕
+            </button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function renderShoppingView() {
+      const list = getFilteredSeries();
+      const missingRows = [];
+      list.forEach((s) => {
+        const missing = getMissingVolumes(s);
+        missing.forEach((num) => {
+          missingRows.push({
+            serie: s.serie,
+            tome: num,
+            totalParu: s.totalParu || '—',
+          });
+        });
+      });
+
+      document.getElementById('shopping-summary').textContent = `${missingRows.length} tome(s) manquant(s)`;
+
+      const tbody = document.getElementById('shopping-tbody');
+      if (missingRows.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="4" class="py-8 text-center text-emerald-300/80">Aucun tome manquant détecté sur la sélection actuelle.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = missingRows.slice(0, 300).map((m) => `
+        <tr class="hover:bg-slate-900/60">
+          <td class="py-2.5 px-4 font-medium text-white">${escapeHtml(m.serie)}</td>
+          <td class="py-2.5 px-4 font-mono text-amber-300">Tome ${m.tome}</td>
+          <td class="py-2.5 px-4 font-mono text-xs text-slate-400">${escapeHtml(String(m.totalParu))}</td>
+          <td class="py-2.5 px-4 text-right">
+            <button type="button" data-action="buy-missing" data-serie="${escapeHtml(m.serie)}" data-tome="${m.tome}" class="px-3 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-400/40 text-xs font-semibold cursor-pointer">
+              ✓ Acheté
+            </button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function getUnreadCandidates() {
+      const candidates = [];
+      collection.forEach((s) => {
+        const nextUnread = s.tomes.find((t) => t.statut !== 'Lu');
+        if (nextUnread) {
+          candidates.push({ serie: s.serie, tome: nextUnread.tome, statut: nextUnread.statut });
+        }
+      });
+      return candidates;
+    }
+
+    function renderNextReading() {
+      const container = document.getElementById('next-reading-container');
+      const items = getUnreadCandidates().slice(0, 8);
+      if (items.length === 0) {
+        container.innerHTML = `<p class="text-sm text-emerald-300">Félicitations ! Tous vos tomes possédés sont marqués Lus.</p>`;
+        return;
+      }
+      container.innerHTML = items.map((it) => `
+        <div class="flex items-center justify-between p-3 rounded-xl bg-slate-950/70 border border-slate-800/90">
+          <div class="text-sm text-white font-medium">${escapeHtml(it.serie)} — <span class="text-cyan-300 font-mono">Tome ${it.tome}</span></div>
+          <button type="button" data-action="toggle-tome" data-serie="${escapeHtml(it.serie)}" data-tome="${it.tome}" class="px-2.5 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-200 border border-cyan-400/30 text-xs font-semibold cursor-pointer">
+            Avancer
+          </button>
+        </div>
+      `).join('');
+    }
+
+    function renderAnalyticsView() {
+      let withCovers = 0;
+      const formatCounts = new Map();
+
+      collection.forEach((s) => {
+        if (s.coverUrl && String(s.coverUrl).trim() !== '') withCovers++;
+        const fmt = s.format || inferFormat(s.serie);
+        formatCounts.set(fmt, (formatCounts.get(fmt) || 0) + s.tomes.length);
+      });
+
+      document.getElementById('analytics-covers-count').textContent = `${withCovers} / ${collection.length}`;
+
+      const fmtContainer = document.getElementById('analytics-formats-list');
+      const totalAllTomes = Math.max(1, Array.from(formatCounts.values()).reduce((a, b) => a + b, 0));
+      fmtContainer.innerHTML = Array.from(formatCounts.entries())
+        .sort((a, b) => b[1] - a[1])
+        .map(([fmt, count]) => {
+          const pct = Math.round((count / totalAllTomes) * 100);
+          return `
+            <div class="space-y-1">
+              <div class="flex justify-between text-xs">
+                <span class="text-slate-200 font-medium">${escapeHtml(fmt)}</span>
+                <span class="font-mono text-cyan-300">${count} tome(s) (${pct}%)</span>
+              </div>
+              <div class="w-full h-1.5 rounded-full bg-slate-900 overflow-hidden">
+                <div class="h-full bg-cyan-400" style="width: ${pct}%"></div>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+      const topContainer = document.getElementById('analytics-top-series');
+      const top10 = [...collection]
+        .sort((a, b) => b.tomes.length - a.tomes.length)
+        .slice(0, 10);
+
+      topContainer.innerHTML = top10.map((s, idx) => `
+        <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800/80 text-xs">
+          <div class="truncate pr-2">
+            <span class="font-mono text-cyan-400 mr-2">#${idx + 1}</span>
+            <span class="text-white font-medium">${escapeHtml(s.serie)}</span>
+          </div>
+          <span class="font-mono text-emerald-300 shrink-0">${s.tomes.length} tome(s)</span>
+        </div>
+      `).join('');
+    }
+
+    function renderDatalist() {
+      const dl = document.getElementById('series-datalist');
+      dl.innerHTML = collection.map((s) => `<option value="${escapeHtml(s.serie)}"></option>`).join('');
+    }
+
+    function renderAll() {
+      renderKPIs();
+      renderSeriesView();
+      updateFilteredSeriesCount();
+      renderVolumesView();
+      renderShoppingView();
+      renderNextReading();
+      renderAnalyticsView();
+      renderDatalist();
+    }
+
+    function switchTab(tabName) {
+      activeTab = tabName;
+      ['series', 'volumes', 'shopping', 'stats', 'analytics'].forEach((name) => {
+        document.getElementById(`tab-${name}`).classList.toggle('hidden', name !== tabName);
+      });
+      document.querySelectorAll('.tab-btn').forEach((btn) => {
+        const isActive = btn.dataset.tab === tabName;
+        btn.className = isActive
+          ? 'tab-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-cyan-500/20 text-cyan-200 border border-cyan-400/40 cursor-pointer transition'
+          : 'tab-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-slate-800/70 border border-transparent cursor-pointer transition';
+      });
+    }
+
+    async function fetchAniListManga(query) {
+      const gql = `
+        query ($search: String) {
+          Media (search: $search, type: MANGA) {
+            volumes
+            status
+            siteUrl
+            coverImage { large medium }
+          }
+        }
+      `;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 4000);
+      try {
+        const res = await fetch('https://graphql.anilist.co', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+          body: JSON.stringify({ query: gql, variables: { search: query } }),
+          signal: controller.signal,
+        });
+        if (res.status === 429) throw new Error('RATE_LIMIT');
+        if (!res.ok) return null;
+        const json = await res.json();
+        const media = json?.data?.Media;
+        if (!media) return null;
+        return {
+          volumes: typeof media.volumes === 'number' && media.volumes > 0 ? media.volumes : null,
+          status: media.status || '',
+          siteUrl: media.siteUrl || '',
+          coverUrl: media.coverImage?.large || media.coverImage?.medium || '',
+        };
+      } catch (err) {
+        if (err?.message === 'RATE_LIMIT') throw err;
+        return null;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    async function fetchJikanManga(query) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 4000);
+      try {
+        const res = await fetch(`https://api.jikan.moe/v4/manga?q=${encodeURIComponent(query)}&limit=1`, {
+          signal: controller.signal,
+        });
+        if (res.status === 429) throw new Error('RATE_LIMIT');
+        if (!res.ok) return null;
+        const json = await res.json();
+        const item = json?.data?.[0];
+        if (!item) return null;
+        const statusMap = {
+          Publishing: 'RELEASING',
+          Finished: 'FINISHED',
+          Hiatus: 'HIATUS',
+          Discontinued: 'CANCELLED',
+        };
+        return {
+          volumes: typeof item.volumes === 'number' && item.volumes > 0 ? item.volumes : null,
+          status: statusMap[item.status] || '',
+          siteUrl: item.url || '',
+          coverUrl: item.images?.jpg?.large_image_url || item.images?.jpg?.image_url || '',
+        };
+      } catch (err) {
+        if (err?.message === 'RATE_LIMIT') throw err;
+        return null;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    function getCoverSearchCandidates(title) {
+      const raw = String(title || '').trim();
+      const stripEdition = (s) =>
+        s
+          .replace(/\([^)]*(?:édition|edition|double|deluxe|millénium|millenium|perfect|ultimate|collector|intégrale|integrale)[^)]*\)/gi, '')
+          .replace(/\b(?:édition|edition)\s+(?:double|deluxe|millénium|millenium|perfect|ultimate|collector|intégrale|integrale)\b/gi, '')
+          .replace(/\b(?:double|deluxe|millénium|millenium)\s+(?:édition|edition)\b/gi, '')
+          .replace(/\s+/g, ' ')
+          .trim();
+
+      const cleanedRaw = stripEdition(raw);
+      const base = stripEdition(raw.split('(')[0].trim());
+      const noPunct = base.replace(/[!?:"]/g, ' ').replace(/\s+/g, ' ').trim();
+
+      const lowerRaw = cleanedRaw.toLowerCase();
+      const lowerBase = base.toLowerCase();
+      const aliases = [
+        ...(COVER_ALIASES[lowerRaw] || []),
+        ...(COVER_ALIASES[lowerBase] || []),
+      ].map((a) => stripEdition(a));
+
+      return Array.from(new Set([base, cleanedRaw, noPunct, ...aliases].filter(Boolean)));
+    }
+
+    async function syncParutionsFromApi() {
+      setApiStatus('Synchronisation des parutions via API...', 'working');
+      let updated = 0;
+      for (let i = 0; i < collection.length; i++) {
+        const s = collection[i];
+        const cleanTitle = getCoverSearchCandidates(s.serie)[0] || s.serie.split('(')[0].trim();
+        setApiStatus(`Parutions (${i + 1}/${collection.length}) : ${s.serie}`, 'working');
+        try {
+          let info = await fetchAniListManga(cleanTitle);
+          if (!info || info.volumes === null) {
+            const jk = await fetchJikanManga(cleanTitle);
+            if (jk) info = { ...(info || {}), volumes: jk.volumes ?? info?.volumes ?? null, status: info?.status || jk.status };
+          }
+          if (info) {
+            if (typeof info.volumes === 'number' && info.volumes > 0) {
+              s.totalParu = info.volumes;
+              updated++;
+            }
+            if (info.status) s.apiStatus = info.status;
+          }
+        } catch (_) {}
+        await new Promise((r) => setTimeout(r, 250));
+      }
+      saveCollection();
+      renderAll();
+      setApiStatus(`Parutions synchronisées (${updated} mise(s) à jour).`, 'done');
+      showToast('Synchronisation des parutions terminée.', 'success');
+    }
+
+    async function syncCoversFromApi({ silentIfNone = false } = {}) {
+      const targets = collection.filter((s) => (!s.coverUrl || !s.coverUrl.trim()) && !checkedNoCover.has(s.serie));
+      if (targets.length === 0) {
+        if (!silentIfNone) showToast('Toutes les séries éligibles ont déjà une couverture.', 'info');
+        return;
+      }
+      setApiStatus(`Recherche de couvertures (${targets.length} série(s) sans visuel)...`, 'working');
+      let found = 0;
+      let rateLimited = false;
+
+      for (let i = 0; i < targets.length; i++) {
+        const s = targets[i];
+        const candidates = getCoverSearchCandidates(s.serie);
+        setApiStatus(`Couverture (${i + 1}/${targets.length}) : ${s.serie}`, 'working');
+        let gotCover = false;
+        let hadNetworkError = false;
+
+        for (const query of candidates) {
+          if (gotCover) break;
+          try {
+            const info = await fetchAniListManga(query);
+            if (info && info.coverUrl) {
+              s.coverUrl = info.coverUrl;
+              gotCover = true;
+              found++;
+              break;
+            }
+          } catch (err) {
+            hadNetworkError = true;
+            if (err.message === 'RATE_LIMIT') {
+              rateLimited = true;
+              await new Promise((r) => setTimeout(r, 1200));
+            }
+          }
+
+          if (query === candidates[0]) {
+            try {
+              const jk = await fetchJikanManga(query);
+              if (jk && jk.coverUrl) {
+                s.coverUrl = jk.coverUrl;
+                gotCover = true;
+                found++;
+                break;
+              }
+            } catch (err) {
+              hadNetworkError = true;
+              if (err.message === 'RATE_LIMIT') {
+                rateLimited = true;
+                await new Promise((r) => setTimeout(r, 1200));
+              }
+            }
+          }
+        }
+
+        if (!gotCover && !hadNetworkError) {
+          checkedNoCover.add(s.serie);
+        }
+
+        if (gotCover) saveCollection();
+        await new Promise((r) => setTimeout(r, 400));
+      }
+
+      saveCheckedNoCover();
+      saveCollection();
+      renderAll();
+      const extra = rateLimited ? ' (limite API détectée, relance dans un instant)' : '';
+      setApiStatus(`Couvertures : ${found} trouvée(s) sur ${targets.length}${extra}.`, rateLimited ? 'error' : 'done');
+      if (found > 0) showToast(`${found} couverture(s) ajoutée(s).`, 'success');
+    }
+
+    function applyFrOverrides() {
+      let count = 0;
+      collection.forEach((s) => {
+        const ov = FR_OVERRIDES[s.serie];
+        if (ov) {
+          if (typeof ov.totalParu === 'number') s.totalParu = ov.totalParu;
+          if (ov.apiStatus) s.apiStatus = ov.apiStatus;
+          count++;
+        }
+      });
+      saveCollection();
+      renderAll();
+      showToast(`Repères appliqués sur ${count} série(s).`, 'success');
+    }
+
+    function openAddTomesModal(prefillSerie = '') {
+      const modal = document.getElementById('add-modal');
+      const serieInput = document.getElementById('add-serie-input');
+      const tomesInput = document.getElementById('add-tomes-input');
+      const hint = document.getElementById('add-missing-hint');
+
+      serieInput.value = prefillSerie || '';
+      tomesInput.value = '';
+      hint.classList.add('hidden');
+      hint.textContent = '';
+
+      if (prefillSerie) {
+        const sObj = collection.find((s) => s.serie === prefillSerie);
+        if (sObj) {
+          const missing = getMissingVolumes(sObj);
+          if (missing.length > 0) {
+            tomesInput.value = String(missing[0]);
+            hint.textContent = `Tome(s) manquant(s) détecté(s) : ${missing.join(', ')}`;
+            hint.classList.remove('hidden');
+          } else {
+            const maxT = sObj.tomes.reduce((m, t) => Math.max(m, Number(t.tome) || 0), 0);
+            tomesInput.value = String(maxT + 1);
+          }
+        }
+      }
+
+      modal.classList.remove('hidden');
+      (prefillSerie ? tomesInput : serieInput).focus();
+    }
+
+    function normalizeIsbnCode(rawValue) {
+      const cleaned = String(rawValue || '').replace(/[^0-9Xx]/g, '').toUpperCase();
+      if (/^(978|979)\d{10}$/.test(cleaned)) return cleaned;
+      if (/^\d{9}[\dX]$/.test(cleaned)) return cleaned;
+      return '';
+    }
+
+    function extractTitleAndVolumeFromBookTitle(bookTitle, subtitle = '') {
+      const combined = [bookTitle, subtitle].filter(Boolean).join(' - ').trim();
+      let tomeNum = null;
+
+      const volPatterns = [
+        /(?:\btome|\bvol\.?|\bvolume|\bn°|\bno\.?|#)\s*(\d{1,3})\b/i,
+        /\s*[-–:]\s*(\d{1,3})$/,
+        /\s+\((\d{1,3})\)$/,
+      ];
+
+      for (const pat of volPatterns) {
+        const m = combined.match(pat);
+        if (m && m[1]) {
+          const parsed = parseInt(m[1], 10);
+          if (!Number.isNaN(parsed) && parsed >= 0 && parsed < 500) {
+            tomeNum = parsed;
+            break;
+          }
+        }
+      }
+
+      let serieTitle = String(bookTitle || '').trim();
+      serieTitle = serieTitle
+        .replace(/\s*[-–:]?\s*(?:\btome|\bvol\.?|\bvolume|\bn°|\bno\.?|#)\s*\d{1,3}\b.*$/i, '')
+        .replace(/\s*[-–:]\s*\d{1,3}$/, '')
+        .replace(/\s*\(\d{1,3}\)$/, '')
+        .trim();
+
+      if (!serieTitle) {
+        serieTitle = String(combined || '').trim();
+      }
+
+      const matchedExisting = collection.find((s) => {
+        const lowS = s.serie.toLowerCase();
+        const lowT = serieTitle.toLowerCase();
+        return lowS === lowT || (lowT.length >= 4 && lowS.startsWith(lowT));
+      });
+
+      if (matchedExisting) {
+        serieTitle = matchedExisting.serie;
+        if (tomeNum === null) {
+          const maxOwned = matchedExisting.tomes.reduce((m, t) => Math.max(m, Number(t.tome) || 0), 0);
+          tomeNum = maxOwned + 1;
+        }
+      }
+
+      return {
+        serieTitle,
+        tomeNum: tomeNum !== null ? tomeNum : 1,
+        fullTitle: combined,
+      };
+    }
+
+    async function fetchBookByIsbn(isbn) {
+      const code = normalizeIsbnCode(isbn);
+      if (!code) return null;
+
+      if (isbnCache[code] && isbnCache[code].title) {
+        return {
+          isbn: code,
+          title: isbnCache[code].title,
+          subtitle: isbnCache[code].subtitle || '',
+          coverUrl: isbnCache[code].coverUrl || '',
+          source: isbnCache[code].source || 'Mémoire locale',
+        };
+      }
+
+      if (KNOWN_FR_ISBN[code] && KNOWN_FR_ISBN[code].title) {
+        const known = {
+          isbn: code,
+          title: KNOWN_FR_ISBN[code].title,
+          subtitle: KNOWN_FR_ISBN[code].subtitle || '',
+          coverUrl: KNOWN_FR_ISBN[code].coverUrl || '',
+          source: KNOWN_FR_ISBN[code].source || 'Catalogue FR intégré',
+        };
+        isbnCache[code] = known;
+        saveIsbnCache();
+        return known;
+      }
+
+      const candidates = [code];
+      const isbn10 = isbn13ToIsbn10(code);
+      if (isbn10 && !candidates.includes(isbn10)) candidates.push(isbn10);
+
+      for (const idCandidate of candidates) {
+        try {
+          const olUrl = `https://openlibrary.org/api/books?bibkeys=ISBN:${encodeURIComponent(idCandidate)}&jscmd=data&format=json`;
+          const olRes = await fetch(olUrl);
+          if (olRes.ok) {
+            const olJson = await olRes.json();
+            const entry = olJson[`ISBN:${idCandidate}`];
+            if (entry && entry.title) {
+              const cover = entry.cover?.medium || entry.cover?.large || entry.cover?.small || '';
+              const result = {
+                isbn: code,
+                title: entry.title,
+                subtitle: entry.subtitle || '',
+                coverUrl: cover,
+                source: 'Open Library',
+              };
+              isbnCache[code] = result;
+              saveIsbnCache();
+              return result;
+            }
+          }
+        } catch (_) {}
+      }
+
+      for (const idCandidate of candidates) {
+        try {
+          const srUrl = `https://openlibrary.org/search.json?isbn=${encodeURIComponent(idCandidate)}&limit=1`;
+          const srRes = await fetch(srUrl);
+          if (srRes.ok) {
+            const srJson = await srRes.json();
+            const doc = srJson?.docs?.[0];
+            if (doc && doc.title) {
+              const coverId = doc.cover_i;
+              const cover = coverId ? `https://covers.openlibrary.org/b/id/${coverId}-M.jpg` : '';
+              const result = {
+                isbn: code,
+                title: doc.title,
+                subtitle: doc.subtitle || '',
+                coverUrl: cover,
+                source: 'Open Library Search',
+              };
+              isbnCache[code] = result;
+              saveIsbnCache();
+              return result;
+            }
+          }
+        } catch (_) {}
+      }
+
+      for (const idCandidate of candidates) {
+        try {
+          const gbUrl = `https://www.googleapis.com/books/v1/volumes?q=isbn:${encodeURIComponent(idCandidate)}`;
+          const gbRes = await fetch(gbUrl);
+          if (gbRes.ok) {
+            const gbJson = await gbRes.json();
+            const vol = gbJson?.items?.[0]?.volumeInfo;
+            if (vol && vol.title) {
+              const thumb = vol.imageLinks?.thumbnail || vol.imageLinks?.smallThumbnail || '';
+              const safeThumb = thumb ? thumb.replace(/^http:\/\//i, 'https://') : '';
+              const result = {
+                isbn: code,
+                title: vol.title,
+                subtitle: vol.subtitle || '',
+                coverUrl: safeThumb,
+                source: 'Google Books',
+              };
+              isbnCache[code] = result;
+              saveIsbnCache();
+              return result;
+            }
+          }
+        } catch (_) {}
+      }
+
+      for (const idCandidate of candidates) {
+        try {
+          const ddgUrl = `https://api.duckduckgo.com/?q=${encodeURIComponent(idCandidate)}&format=json&no_html=1&skip_disambig=1`;
+          const ddgRes = await fetch(ddgUrl);
+          if (ddgRes.ok) {
+            const ddgJson = await ddgRes.json();
+            const rawHeading = String(ddgJson?.Heading || '').trim();
+            const rawAbstract = String(ddgJson?.AbstractText || '').trim();
+            const candidateText = rawHeading || rawAbstract;
+            if (candidateText && !/^\d+$/.test(candidateText)) {
+              const cleanedHeading = candidateText
+                .replace(/\s*[-–|]\s*(Fnac|Cultura|Meian|Amazon|Booknode|Babelio).*$/i, '')
+                .trim();
+              if (cleanedHeading) {
+                const result = {
+                  isbn: code,
+                  title: cleanedHeading,
+                  subtitle: rawAbstract && rawAbstract !== cleanedHeading ? rawAbstract.slice(0, 120) : '',
+                  coverUrl: ddgJson?.Image ? (ddgJson.Image.startsWith('http') ? ddgJson.Image : `https://duckduckgo.com${ddgJson.Image}`) : '',
+                  source: 'Recherche Web FR',
+                };
+                isbnCache[code] = result;
+                saveIsbnCache();
+                return result;
+              }
+            }
+          }
+        } catch (_) {}
+      }
+
+      for (const idCandidate of candidates) {
+        try {
+          const wdUrl = `https://www.wikidata.org/w/api.php?action=wbsearchentities&search=${encodeURIComponent(idCandidate)}&language=fr&limit=3&format=json&origin=*`;
+          const wdRes = await fetch(wdUrl);
+          if (wdRes.ok) {
+            const wdJson = await wdRes.json();
+            const hit = (wdJson?.search || []).find((it) => it?.label && !/^\d+$/.test(it.label));
+            if (hit && hit.label) {
+              const result = {
+                isbn: code,
+                title: String(hit.label).trim(),
+                subtitle: String(hit.description || '').trim(),
+                coverUrl: '',
+                source: 'Wikidata FR',
+              };
+              isbnCache[code] = result;
+              saveIsbnCache();
+              return result;
+            }
+          }
+        } catch (_) {}
+      }
+
+      return {
+        isbn: code,
+        title: '',
+        subtitle: '',
+        coverUrl: '',
+        source: 'Saisie manuelle',
+      };
+    }
+
+    function presentIsbnResult(isbn, bookInfo) {
+      const form = document.getElementById('barcode-confirm-form');
+      const titleInput = document.getElementById('barcode-serie-title');
+      const tomeInput = document.getElementById('barcode-tome-number');
+      const coverHidden = document.getElementById('barcode-cover-url');
+      const previewBox = document.getElementById('barcode-preview-cover');
+      const metaEl = document.getElementById('barcode-raw-meta');
+
+      const extracted = extractTitleAndVolumeFromBookTitle(bookInfo?.title || '', bookInfo?.subtitle || '');
+      titleInput.value = extracted.serieTitle;
+      titleInput.dataset.isbn = normalizeIsbnCode(isbn) || '';
+      tomeInput.value = String(extracted.tomeNum);
+      coverHidden.value = bookInfo?.coverUrl || '';
+
+      if (bookInfo?.coverUrl) {
+        previewBox.innerHTML = `<img src="${escapeHtml(bookInfo.coverUrl)}" alt="Couverture" class="w-full h-full object-cover" />`;
+      } else {
+        previewBox.textContent = 'ISBN';
+      }
+
+      if (bookInfo?.title) {
+        metaEl.textContent = `ISBN ${isbn} (${bookInfo.source}) — ${extracted.fullTitle}`;
+      } else {
+        metaEl.textContent = `ISBN ${isbn} détecté : titre non trouvé automatiquement, saisissez le nom de la série.`;
+      }
+
+      form.classList.remove('hidden');
+      if (!titleInput.value.trim()) {
+        titleInput.focus();
+      } else {
+        tomeInput.focus();
+      }
+    }
+
+    async function handleDetectedBarcode(rawCode) {
+      const normalized = normalizeIsbnCode(rawCode);
+      const statusEl = document.getElementById('barcode-scan-status');
+      const manualInput = document.getElementById('barcode-manual-input');
+
+      if (!normalized) {
+        statusEl.textContent = `Code lu (${rawCode}) : ce n'est pas un ISBN / EAN valide.`;
+        return;
+      }
+
+      const now = Date.now();
+      if (barcodeBusy || (normalized === lastScannedCode && now - lastScannedAt < 2500)) {
+        return;
+      }
+
+      barcodeBusy = true;
+      lastScannedCode = normalized;
+      lastScannedAt = now;
+      manualInput.value = normalized;
+      statusEl.textContent = `ISBN ${normalized} détecté, recherche en cours...`;
+
+      await stopBarcodeCamera();
+      const bookInfo = await fetchBookByIsbn(normalized);
+      presentIsbnResult(normalized, bookInfo);
+      statusEl.textContent = `ISBN ${normalized} prêt pour confirmation.`;
+      barcodeBusy = false;
+    }
+
+    async function stopBarcodeCamera() {
+      if (barcodeLoopId) {
+        cancelAnimationFrame(barcodeLoopId);
+        barcodeLoopId = null;
+      }
+      if (barcodeStream) {
+        try {
+          barcodeStream.getTracks().forEach((tr) => tr.stop());
+        } catch (_) {}
+        barcodeStream = null;
+      }
+      if (barcodeQrInstance) {
+        try {
+          if (barcodeQrInstance.isScanning) {
+            await barcodeQrInstance.stop();
+          }
+          barcodeQrInstance.clear();
+        } catch (_) {}
+        barcodeQrInstance = null;
+      }
+      if (barcodeZxingReader) {
+        try {
+          barcodeZxingReader.reset();
+        } catch (_) {}
+        barcodeZxingReader = null;
+      }
+
+      const videoEl = document.getElementById('barcode-video');
+      const qrDiv = document.getElementById('barcode-qr-reader');
+      const placeholder = document.getElementById('barcode-camera-placeholder');
+      const reticle = document.getElementById('barcode-reticle');
+      const stopBtn = document.getElementById('btn-stop-camera');
+
+      videoEl.pause();
+      videoEl.srcObject = null;
+      videoEl.classList.add('hidden');
+      qrDiv.classList.add('hidden');
+      reticle.classList.add('hidden');
+      stopBtn.classList.add('hidden');
+      placeholder.classList.remove('hidden');
+    }
+
+    async function requestCameraStreamWithFallback() {
+      if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+        throw new Error('NO_MEDIA_DEVICES');
+      }
+
+      const attempts = [
+        {
+          video: {
+            facingMode: { ideal: 'environment' },
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+          },
+          audio: false,
+        },
+        { video: { facingMode: { ideal: 'environment' } }, audio: false },
+        { video: { facingMode: 'user' }, audio: false },
+        { video: true, audio: false },
+      ];
+
+      let lastErr = null;
+      for (const constraints of attempts) {
+        try {
+          return await navigator.mediaDevices.getUserMedia(constraints);
+        } catch (err) {
+          lastErr = err;
+          if (err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError')) {
+            throw err;
+          }
+        }
+      }
+      throw lastErr || new Error('CAMERA_FAILED');
+    }
+
+    async function startBarcodeCamera() {
+      const statusEl = document.getElementById('barcode-scan-status');
+      const hintEl = document.getElementById('barcode-env-hint');
+      const videoEl = document.getElementById('barcode-video');
+      const qrDiv = document.getElementById('barcode-qr-reader');
+      const placeholder = document.getElementById('barcode-camera-placeholder');
+      const reticle = document.getElementById('barcode-reticle');
+      const stopBtn = document.getElementById('btn-stop-camera');
+
+      statusEl.textContent = 'Demande d’accès à la caméra...';
+      if (hintEl) hintEl.textContent = '';
+
+      try {
+        await stopBarcodeCamera();
+        statusEl.textContent = 'Demande d’accès à la caméra...';
+
+        const isSecure = window.isSecureContext ||
+          window.location.protocol === 'https:' ||
+          window.location.hostname === 'localhost' ||
+          window.location.hostname === '127.0.0.1';
+
+        const inIframe = window.self !== window.top;
+        if (inIframe && hintEl) {
+          hintEl.textContent = "Cadre intégré détecté : si la caméra en direct est bloquée, l'appareil photo natif (« Photo ») reste utilisable.";
+        }
+
+        if (!isSecure) {
+          statusEl.textContent = "Caméra bloquée hors HTTPS sur mobile : utilisez le bouton « Photo » ou saisissez l'ISBN.";
+          if (hintEl) hintEl.textContent = `Protocole actuel (${window.location.protocol}) non sécurisé : ouvrez le site en https:// ou utilisez « Photo ».`;
+          return;
+        }
+
+        if ('BarcodeDetector' in window) {
+          try {
+            const formats = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128'];
+            const detector = new window.BarcodeDetector({ formats });
+            const stream = await requestCameraStreamWithFallback();
+            barcodeStream = stream;
+            placeholder.classList.add('hidden');
+            videoEl.classList.remove('hidden');
+            reticle.classList.remove('hidden');
+            stopBtn.classList.remove('hidden');
+            videoEl.srcObject = stream;
+            await videoEl.play();
+            statusEl.textContent = 'Caméra active : alignez le code-barres ISBN.';
+
+            const scanFrame = async () => {
+              if (!barcodeStream || barcodeBusy) {
+                if (barcodeStream) barcodeLoopId = requestAnimationFrame(scanFrame);
+                return;
+              }
+              try {
+                if (videoEl.readyState >= 2) {
+                  const codes = await detector.detect(videoEl);
+                  if (codes && codes.length > 0 && codes[0].rawValue) {
+                    await handleDetectedBarcode(codes[0].rawValue);
+                    return;
+                  }
+                }
+              } catch (_) {}
+              barcodeLoopId = requestAnimationFrame(scanFrame);
+            };
+            barcodeLoopId = requestAnimationFrame(scanFrame);
+            return;
+          } catch (nativeErr) {
+            if (nativeErr && (nativeErr.name === 'NotAllowedError' || nativeErr.name === 'PermissionDeniedError')) {
+              throw nativeErr;
+            }
+            await stopBarcodeCamera();
+          }
+        }
+
+        if (window.ZXing && typeof window.ZXing.BrowserMultiFormatReader === 'function') {
+          try {
+            const zxingReader = new window.ZXing.BrowserMultiFormatReader();
+            barcodeZxingReader = zxingReader;
+            placeholder.classList.add('hidden');
+            videoEl.classList.remove('hidden');
+            reticle.classList.remove('hidden');
+            stopBtn.classList.remove('hidden');
+            statusEl.textContent = 'Caméra active (ZXing) : alignez le code-barres ISBN.';
+
+            await zxingReader.decodeFromConstraints(
+              {
+                video: {
+                  facingMode: { ideal: 'environment' },
+                },
+                audio: false,
+              },
+              videoEl,
+              (result) => {
+                if (result && typeof result.getText === 'function') {
+                  const txt = result.getText();
+                  if (txt) {
+                    handleDetectedBarcode(txt);
+                  }
+                }
+              }
+            );
+            return;
+          } catch (zxingErr) {
+            if (zxingErr && (zxingErr.name === 'NotAllowedError' || zxingErr.name === 'PermissionDeniedError')) {
+              throw zxingErr;
+            }
+            try { zxingReader.reset(); } catch (_) {}
+            barcodeZxingReader = null;
+          }
+        }
+
+        if (window.Html5Qrcode) {
+          placeholder.classList.add('hidden');
+          qrDiv.classList.remove('hidden');
+          reticle.classList.remove('hidden');
+          stopBtn.classList.remove('hidden');
+          statusEl.textContent = 'Démarrage du lecteur caméra...';
+
+          const html5Qr = new window.Html5Qrcode('barcode-qr-reader', false);
+          barcodeQrInstance = html5Qr;
+          await html5Qr.start(
+            { facingMode: 'environment' },
+            { fps: 10, qrbox: { width: 260, height: 120 } },
+            (decodedText) => {
+              handleDetectedBarcode(decodedText);
+            },
+            () => {}
+          );
+          statusEl.textContent = 'Caméra active : scannez le code-barres du tome.';
+          return;
+        }
+
+        statusEl.textContent = "Caméra indisponible : utilisez le bouton « Photo » ou saisissez l'ISBN.";
+      } catch (err) {
+        await stopBarcodeCamera();
+        const inIframe = window.self !== window.top;
+        const errName = err && err.name ? err.name : '';
+        const errMsg = err && err.message ? err.message : '';
+
+        if (errName === 'NotAllowedError' || errName === 'PermissionDeniedError') {
+          statusEl.textContent = inIframe
+            ? "Caméra bloquée par le cadre intégré (iframe) sur téléphone."
+            : "Accès caméra refusé dans Chrome sur téléphone.";
+          if (hintEl) {
+            hintEl.textContent = inIframe
+              ? "Ouvre l'adresse directe du site dans un onglet Chrome (hors aperçu/iframe), puis autorise la Caméra."
+              : "Appuie sur l'icône à gauche de la barre d'adresse Chrome → Autorisations → Caméra → Autoriser.";
+          }
+        } else if (errName === 'NotReadableError' || errName === 'TrackStartError') {
+          statusEl.textContent = "Caméra déjà utilisée par une autre appli sur le téléphone.";
+          if (hintEl) hintEl.textContent = "Ferme l'autre appli qui utilise la caméra ou utilise le bouton « Photo » ci-dessous.";
+        } else if (errName === 'NotFoundError' || errName === 'DevicesNotFoundError' || errMsg === 'NO_MEDIA_DEVICES') {
+          statusEl.textContent = "Aucune caméra détectée par le navigateur : utilise « Photo » ou saisis l'ISBN.";
+        } else {
+          statusEl.textContent = `Caméra en direct indisponible (${errName || 'erreur'}) : utilise « Photo » ou saisis l'ISBN.`;
+          if (hintEl) {
+            hintEl.textContent = inIframe
+              ? "Sur téléphone, un cadre intégré bloque souvent la caméra en direct : ouvre la page directe en HTTPS ou appuie sur « Photo »."
+              : "Tu peux appuyer sur « Photo » pour prendre le code-barres avec l'appareil photo du téléphone.";
+          }
+        }
+      }
+    }
+
+    function openBarcodeModal() {
+      const modal = document.getElementById('barcode-modal');
+      const hintEl = document.getElementById('barcode-env-hint');
+      const outsideLink = document.getElementById('btn-open-outside-iframe');
+      const inIframe = window.self !== window.top;
+
+      document.getElementById('barcode-confirm-form').classList.add('hidden');
+      document.getElementById('barcode-manual-input').value = '';
+      document.getElementById('barcode-scan-status').textContent = "Prêt à scanner un code ISBN / EAN.";
+
+      if (outsideLink) {
+        if (inIframe && window.location.protocol.startsWith('http')) {
+          outsideLink.href = window.location.href;
+          outsideLink.classList.remove('hidden');
+        } else {
+          outsideLink.classList.add('hidden');
+        }
+      }
+
+      if (hintEl) {
+        hintEl.textContent = inIframe
+          ? "Note : si la page est affichée dans un cadre intégré (aperçu / Google Sites), ouvrez-la dans un onglet Chrome complet si la caméra est bloquée."
+          : "Astuce : utilisez « Photo » si le code-barres peine à faire la mise au point en direct.";
+      }
+      modal.classList.remove('hidden');
+
+      const isTouchMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '') || window.innerWidth < 768;
+      if (inIframe && isTouchMobile) {
+        const imgInput = document.getElementById('barcode-image-input');
+        if (imgInput) {
+          document.getElementById('barcode-scan-status').textContent = "Mode cadre intégré : appuyez sur « Photo » ou « Activer la caméra ».";
+        }
+      }
+    }
+
+    function setupIframeBanner() {
+      const banner = document.getElementById('iframe-warning-banner');
+      const link = document.getElementById('btn-banner-open-outside');
+      if (!banner) return;
+
+      const inIframe = window.self !== window.top;
+      banner.classList.toggle('hidden', !inIframe);
+
+      if (inIframe && link && window.location.protocol.startsWith('http')) {
+        link.href = window.location.href;
+        link.classList.remove('hidden');
+      } else if (link) {
+        link.classList.add('hidden');
+      }
+    }
+
+    function bindEvents() {
+      document.getElementById('btn-home-mangatach').addEventListener('click', () => {
+        switchTab('series');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+
+      document.getElementById('btn-menu-actions').addEventListener('click', (e) => {
+        e.stopPropagation();
+        document.getElementById('menu-actions').classList.toggle('hidden');
+      });
+
+      document.addEventListener('click', () => {
+        document.getElementById('menu-actions').classList.add('hidden');
+      });
+
+      document.querySelectorAll('.tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      });
+
+      ['filter-search', 'filter-format', 'filter-status', 'filter-genre'].forEach((id) => {
+        document.getElementById(id).addEventListener('input', renderAll);
+        document.getElementById(id).addEventListener('change', renderAll);
+      });
+
+      const safeBtn = document.getElementById('btn-filter-safe');
+      safeBtn.addEventListener('click', () => {
+        hideEcchi = !hideEcchi;
+        safeBtn.setAttribute('aria-pressed', String(hideEcchi));
+        safeBtn.className = hideEcchi
+          ? 'px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-400/40 text-xs font-semibold cursor-pointer transition'
+          : 'px-3 py-1.5 rounded-xl bg-slate-950/80 hover:bg-slate-800 text-slate-300 border border-slate-700/80 text-xs font-semibold cursor-pointer transition';
+        safeBtn.textContent = hideEcchi ? '🛡️ Tout public ✓' : '🛡️ Tout public';
+        renderAll();
+      });
+
+      document.getElementById('btn-hide-api-bar').addEventListener('click', () => {
+        document.getElementById('api-status-bar').classList.add('hidden');
+      });
+
+      document.getElementById('btn-sync-api-parutions').addEventListener('click', () => {
+        document.getElementById('menu-actions').classList.add('hidden');
+        syncParutionsFromApi();
+      });
+
+      document.getElementById('btn-sync-api-covers').addEventListener('click', () => {
+        document.getElementById('menu-actions').classList.add('hidden');
+        syncCoversFromApi({ silentIfNone: false });
+      });
+
+      document.getElementById('btn-apply-fr-parutions').addEventListener('click', () => {
+        document.getElementById('menu-actions').classList.add('hidden');
+        applyFrOverrides();
+      });
+
+      document.getElementById('btn-export-json').addEventListener('click', () => {
+        const payload = {
+          exportedAt: new Date().toISOString(),
+          app: 'MangaTach',
+          collection
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'ma_mangatheque.json';
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('Sauvegarde JSON téléchargée (ma_mangatheque.json).', 'success');
+      });
+
+      document.getElementById('input-import-file').addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const text = String(reader.result || '');
+            if (file.name.toLowerCase().endsWith('.json') || text.trim().startsWith('[')) {
+              const data = JSON.parse(text);
+              if (Array.isArray(data)) {
+                collection = normalizeImportedSeries(data);
+                ensureBaseSeriesPresent();
+                saveCollection();
+                renderAll();
+                showToast('Collection importée depuis JSON.', 'success');
+              }
+            } else {
+              const lines = text.split(/\r?\n/).filter((l) => l.trim());
+              const map = new Map();
+              lines.slice(1).forEach((line) => {
+                const cols = line.split(',').map((c) => c.replace(/^"|"$/g, '').trim());
+                if (cols.length >= 2 && cols[0]) {
+                  const sName = cols[0];
+                  const tNum = parseInt(cols[1], 10);
+                  const fmt = cols[2] || inferFormat(sName);
+                  const st = ['Lu', 'En cours', 'À lire'].includes(cols[3]) ? cols[3] : 'À lire';
+                  if (!map.has(sName)) {
+                    map.set(sName, { serie: sName, format: fmt, totalParu: null, apiStatus: '', apiUrl: '', coverUrl: '', genres: [], tomes: [] });
+                  }
+                  if (!Number.isNaN(tNum) && tNum > 0) {
+                    map.get(sName).tomes.push({ tome: tNum, statut: st });
+                  }
+                }
+              });
+              if (map.size > 0) {
+                collection = normalizeImportedSeries(Array.from(map.values()));
+                ensureBaseSeriesPresent();
+                saveCollection();
+                renderAll();
+                showToast('Collection importée depuis CSV.', 'success');
+              }
+            }
+          } catch (_) {
+            showToast('Erreur lors de la lecture du fichier.', 'error');
+          }
+          e.target.value = '';
+        };
+        reader.readAsText(file, 'utf-8');
+      });
+
+      const addSerieModal = document.getElementById('add-serie-modal');
+      document.getElementById('btn-open-add-serie').addEventListener('click', () => addSerieModal.classList.remove('hidden'));
+      document.getElementById('close-add-serie-modal').addEventListener('click', () => addSerieModal.classList.add('hidden'));
+      document.getElementById('cancel-add-serie-modal').addEventListener('click', () => addSerieModal.classList.add('hidden'));
+
+      document.getElementById('add-serie-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = document.getElementById('new-serie-name').value.trim();
+        if (!name) return;
+        const fmt = document.getElementById('new-serie-format').value;
+        const tomesNums = parseVolumeRanges(document.getElementById('new-serie-tomes').value);
+        const paruVal = parseInt(document.getElementById('new-serie-paru').value, 10);
+        const coverUrl = document.getElementById('new-serie-cover').value.trim();
+        const genres = parseGenresList(document.getElementById('new-serie-genres').value);
+
+        const existing = collection.find((s) => s.serie.toLowerCase() === name.toLowerCase());
+        if (existing) {
+          const ownedSet = new Set(existing.tomes.map((t) => Number(t.tome)));
+          tomesNums.forEach((n) => {
+            if (!ownedSet.has(n)) existing.tomes.push({ tome: n, statut: 'À lire' });
+          });
+          existing.tomes.sort((a, b) => a.tome - b.tome);
+          if (!Number.isNaN(paruVal) && paruVal > 0) existing.totalParu = paruVal;
+          if (coverUrl) existing.coverUrl = coverUrl;
+          if (genres.length > 0) existing.genres = genres;
+        } else {
+          collection.push({
+            serie: name,
+            format: fmt,
+            totalParu: !Number.isNaN(paruVal) && paruVal > 0 ? paruVal : null,
+            apiStatus: '',
+            apiUrl: '',
+            coverUrl,
+            genres,
+            tomes: tomesNums.map((n) => ({ tome: n, statut: 'À lire' })),
+          });
+          collection.sort((a, b) => a.serie.localeCompare(b.serie, 'fr'));
+        }
+
+        saveCollection();
+        renderAll();
+        addSerieModal.classList.add('hidden');
+        document.getElementById('add-serie-form').reset();
+        showToast(`Série « ${name} » enregistrée.`, 'success');
+      });
+
+      const addModal = document.getElementById('add-modal');
+      document.getElementById('btn-open-add-tomes').addEventListener('click', () => openAddTomesModal(''));
+      document.getElementById('close-add-modal').addEventListener('click', () => addModal.classList.add('hidden'));
+      document.getElementById('cancel-add-modal').addEventListener('click', () => addModal.classList.add('hidden'));
+
+      const barcodeModal = document.getElementById('barcode-modal');
+      document.getElementById('btn-open-barcode-scanner').addEventListener('click', openBarcodeModal);
+      document.getElementById('close-barcode-modal').addEventListener('click', async () => {
+        await stopBarcodeCamera();
+        barcodeModal.classList.add('hidden');
+      });
+      document.getElementById('btn-start-camera').addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        startBarcodeCamera();
+      });
+      document.getElementById('btn-stop-camera').addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        stopBarcodeCamera();
+      });
+
+      document.getElementById('btn-lookup-isbn').addEventListener('click', async () => {
+        const raw = document.getElementById('barcode-manual-input').value;
+        const code = normalizeIsbnCode(raw);
+        if (!code) {
+          showToast('Entrez un code ISBN-13 ou ISBN-10 valide.', 'error');
+          return;
+        }
+        document.getElementById('barcode-scan-status').textContent = `Recherche de l'ISBN ${code}...`;
+        const info = await fetchBookByIsbn(code);
+        presentIsbnResult(code, info);
+      });
+
+      document.getElementById('barcode-image-input').addEventListener('change', async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const statusEl = document.getElementById('barcode-scan-status');
+        statusEl.textContent = 'Analyse avancée de la photo (cadrages, contraste et texte ISBN)...';
+
+        const loadImageElement = (srcFile) => new Promise((resolve, reject) => {
+          const url = URL.createObjectURL(srcFile);
+          const img = new Image();
+          img.onload = () => {
+            URL.revokeObjectURL(url);
+            resolve(img);
+          };
+          img.onerror = (err) => {
+            URL.revokeObjectURL(url);
+            reject(err);
+          };
+          img.src = url;
+        });
+
+        const buildScanCanvas = (img, angleDeg, opts = {}) => {
+          const {
+            cropRatio = 1,
+            offsetXRatio = 0,
+            offsetYRatio = 0,
+            maxDim = 1600,
+            contrastBoost = false,
+          } = opts;
+
+          const rad = (angleDeg * Math.PI) / 180;
+          const sw = img.naturalWidth || img.width;
+          const sh = img.naturalHeight || img.height;
+          if (!sw || !sh) return null;
+
+          const cw = Math.max(1, Math.round(sw * cropRatio));
+          const ch = Math.max(1, Math.round(sh * cropRatio));
+          const centerX = sw * (0.5 + offsetXRatio);
+          const centerY = sh * (0.5 + offsetYRatio);
+          const sx = Math.max(0, Math.min(sw - cw, Math.round(centerX - cw / 2)));
+          const sy = Math.max(0, Math.min(sh - ch, Math.round(centerY - ch / 2)));
+
+          const rotSwap = Math.abs(angleDeg) % 180 === 90;
+          const targetW = rotSwap ? ch : cw;
+          const targetH = rotSwap ? cw : ch;
+          const scale = Math.min(1, maxDim / Math.max(targetW, targetH));
+
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(targetW * scale));
+          canvas.height = Math.max(1, Math.round(targetH * scale));
+          const ctx = canvas.getContext('2d');
+          if (contrastBoost) {
+            ctx.filter = 'grayscale(100%) contrast(155%) brightness(105%)';
+          }
+          ctx.save();
+          ctx.translate(canvas.width / 2, canvas.height / 2);
+          ctx.rotate(rad);
+          const drawW = Math.max(1, Math.round(cw * scale));
+          const drawH = Math.max(1, Math.round(ch * scale));
+          ctx.drawImage(img, sx, sy, cw, ch, -drawW / 2, -drawH / 2, drawW, drawH);
+          ctx.restore();
+          return canvas;
+        };
+
+        const decodeEan13FromCanvas = (canvas) => {
+          const ctx = canvas.getContext('2d');
+          const { width, height } = canvas;
+          if (width < 80 || height < 24) return '';
+
+          const imgData = ctx.getImageData(0, 0, width, height).data;
+          const L_ODD = {
+            '0001101': '0', '0011001': '1', '0010011': '2', '0111101': '3', '0100011': '4',
+            '0110001': '5', '0101111': '6', '0111011': '7', '0110111': '8', '0001011': '9',
+          };
+          const L_EVEN = {
+            '0100111': '0', '0110011': '1', '0011011': '2', '0100001': '3', '0011101': '4',
+            '0111001': '5', '0000101': '6', '0010001': '7', '0001001': '8', '0010111': '9',
+          };
+          const R_CODE = {
+            '1110010': '0', '1100110': '1', '1101100': '2', '1000010': '3', '1011100': '4',
+            '1001110': '5', '1010000': '6', '1000100': '7', '1001000': '8', '1110100': '9',
+          };
+          const FIRST_DIGIT_PARITY = {
+            'OOOOOO': '0', 'OOEOEE': '1', 'OOEEOE': '2', 'OOEEEO': '3', 'OEOOEE': '4',
+            'OEEOOE': '5', 'OEEEOO': '6', 'OEOEOE': '7', 'OEOEEO': '8', 'OOEOEO': '9',
+          };
+
+          const rowYs = [0.35, 0.45, 0.5, 0.55, 0.65].map((p) => Math.min(height - 1, Math.max(0, Math.round(height * p))));
+
+          for (const y of rowYs) {
+            const lum = new Float32Array(width);
+            let minL = 255;
+            let maxL = 0;
+            for (let x = 0; x < width; x++) {
+              const idx = (y * width + x) * 4;
+              const v = 0.299 * imgData[idx] + 0.587 * imgData[idx + 1] + 0.114 * imgData[idx + 2];
+              lum[x] = v;
+              if (v < minL) minL = v;
+              if (v > maxL) maxL = v;
+            }
+            if (maxL - minL < 45) continue;
+            const thresh = (minL + maxL) * 0.5;
+
+            const runs = [];
+            let cur = lum[0] < thresh ? 1 : 0;
+            let len = 1;
+            for (let x = 1; x < width; x++) {
+              const b = lum[x] < thresh ? 1 : 0;
+              if (b === cur) {
+                len++;
+              } else {
+                runs.push({ b: cur, len, start: x - len, end: x });
+                cur = b;
+                len = 1;
+              }
+            }
+            runs.push({ b: cur, len, start: width - len, end: width });
+
+            for (let i = 0; i <= runs.length - 59; i++) {
+              if (runs[i].b !== 1) continue;
+              const slice = runs.slice(i, i + 59);
+              if (slice[1].b !== 0 || slice[2].b !== 1) continue;
+              if (slice[29].b !== 0 || slice[30].b !== 1 || slice[31].b !== 0 || slice[32].b !== 1 || slice[33].b !== 0) continue;
+              if (slice[56].b !== 1 || slice[57].b !== 0 || slice[58].b !== 1) continue;
+
+              const totalSpan = slice[58].end - slice[0].start;
+              if (totalSpan < 50) continue;
+              const modW = totalSpan / 95;
+              if (modW < 0.5) continue;
+
+              const toModules = (r) => Math.max(1, Math.min(4, Math.round(r.len / modW)));
+              const leftRuns = slice.slice(3, 27);
+              const rightRuns = slice.slice(34, 58);
+
+              let parity = '';
+              let leftDigits = '';
+              let validLeft = true;
+              for (let d = 0; d < 6; d++) {
+                const pat = leftRuns.slice(d * 4, d * 4 + 4).map(toModules).map((k, idx) => (idx % 2 === 0 ? '1'.repeat(k) : '0'.repeat(k))).join('');
+                if (L_ODD[pat]) {
+                  parity += 'O';
+                  leftDigits += L_ODD[pat];
+                } else if (L_EVEN[pat]) {
+                  parity += 'E';
+                  leftDigits += L_EVEN[pat];
+                } else {
+                  validLeft = false;
+                  break;
+                }
+              }
+              if (!validLeft || !FIRST_DIGIT_PARITY[parity]) continue;
+
+              let rightDigits = '';
+              let validRight = true;
+              for (let d = 0; d < 6; d++) {
+                const pat = rightRuns.slice(d * 4, d * 4 + 4).map(toModules).map((k, idx) => (idx % 2 === 0 ? '1'.repeat(k) : '0'.repeat(k))).join('');
+                if (R_CODE[pat]) {
+                  rightDigits += R_CODE[pat];
+                } else {
+                  validRight = false;
+                  break;
+                }
+              }
+              if (!validRight) continue;
+
+              const candidate = `${FIRST_DIGIT_PARITY[parity]}${leftDigits}${rightDigits}`;
+              if (normalizeIsbnCode(candidate)) {
+                return candidate;
+              }
+            }
+          }
+          return '';
+        };
+
+        try {
+          const img = await loadImageElement(file);
+          const angles = [0, 90, 270, 180];
+          const viewConfigs = [
+            { cropRatio: 1, offsetXRatio: 0, offsetYRatio: 0, contrastBoost: false },
+            { cropRatio: 1, offsetXRatio: 0, offsetYRatio: 0, contrastBoost: true },
+            { cropRatio: 0.65, offsetXRatio: 0, offsetYRatio: 0, contrastBoost: true },
+            { cropRatio: 0.55, offsetXRatio: -0.15, offsetYRatio: 0, contrastBoost: true },
+            { cropRatio: 0.55, offsetXRatio: 0.15, offsetYRatio: 0, contrastBoost: true },
+            { cropRatio: 0.55, offsetXRatio: 0, offsetYRatio: -0.15, contrastBoost: true },
+            { cropRatio: 0.55, offsetXRatio: 0, offsetYRatio: 0.15, contrastBoost: true },
+          ];
+
+          if ('BarcodeDetector' in window) {
+            try {
+              const detector = new window.BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128'] });
+              for (const angle of angles) {
+                for (const cfg of viewConfigs) {
+                  const canvas = buildScanCanvas(img, angle, cfg);
+                  if (!canvas) continue;
+                  const results = await detector.detect(canvas);
+                  if (results && results.length > 0 && results[0].rawValue) {
+                    await handleDetectedBarcode(results[0].rawValue);
+                    e.target.value = '';
+                    return;
+                  }
+                }
+              }
+            } catch (_) {}
+          }
+
+          for (const angle of angles) {
+            for (const cfg of viewConfigs.slice(1)) {
+              const canvas = buildScanCanvas(img, angle, { ...cfg, maxDim: 1800 });
+              if (!canvas) continue;
+              const decodedEan = decodeEan13FromCanvas(canvas);
+              if (decodedEan) {
+                await handleDetectedBarcode(decodedEan);
+                e.target.value = '';
+                return;
+              }
+            }
+          }
+
+          if (window.ZXing && typeof window.ZXing.BrowserMultiFormatReader === 'function') {
+            const zxingImgReader = new window.ZXing.BrowserMultiFormatReader();
+            try {
+              for (const angle of angles) {
+                for (const cfg of viewConfigs.slice(0, 4)) {
+                  const canvas = buildScanCanvas(img, angle, { ...cfg, maxDim: 1600 });
+                  if (!canvas) continue;
+                  try {
+                    const res = await zxingImgReader.decodeFromImageElement((() => {
+                      const im = new Image();
+                      im.src = canvas.toDataURL('image/jpeg', 0.92);
+                      return im;
+                    })());
+                    if (res && typeof res.getText === 'function' && res.getText()) {
+                      await handleDetectedBarcode(res.getText());
+                      e.target.value = '';
+                      return;
+                    }
+                  } catch (_) {}
+                }
+              }
+            } finally {
+              try { zxingImgReader.reset(); } catch (_) {}
+            }
+          }
+
+          if (window.Html5Qrcode) {
+            const tempQr = new window.Html5Qrcode('barcode-qr-reader');
+            try {
+              for (const angle of angles) {
+                for (const cfg of [viewConfigs[0], viewConfigs[1], viewConfigs[2]]) {
+                  const canvas = buildScanCanvas(img, angle, { ...cfg, maxDim: 1300 });
+                  if (!canvas) continue;
+                  const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', 0.92));
+                  if (!blob) continue;
+                  const variantFile = new File([blob], 'scan.jpg', { type: 'image/jpeg' });
+                  try {
+                    const decoded = await tempQr.scanFile(variantFile, false);
+                    if (decoded) {
+                      tempQr.clear();
+                      await handleDetectedBarcode(decoded);
+                      e.target.value = '';
+                      return;
+                    }
+                  } catch (_) {}
+                }
+              }
+            } finally {
+              try { tempQr.clear(); } catch (_) {}
+            }
+          }
+
+          if (window.Tesseract && typeof window.Tesseract.recognize === 'function') {
+            statusEl.textContent = 'Lecture OCR du numéro ISBN imprimé sur la photo...';
+            const extractIsbnFromOcrText = (txt) => {
+              const raw = String(txt || '');
+              const isbnMatches = raw.match(/(?:ISBN(?:-1[03])?\s*[:#-]?\s*)?((?:97[89][\s-]?)?(?:\d[\s-]?){9}[\dXx])/gi) || [];
+              for (const candidate of isbnMatches) {
+                const norm = normalizeIsbnCode(candidate);
+                if (norm) return norm;
+              }
+              const digitRuns = raw.match(/(?:\d[\s-]*){10,17}/g) || [];
+              for (const run of digitRuns) {
+                const norm = normalizeIsbnCode(run);
+                if (norm) return norm;
+              }
+              return '';
+            };
+
+            const ocrCanvas = buildScanCanvas(img, 0, {
+              cropRatio: 0.7,
+              offsetXRatio: -0.1,
+              offsetYRatio: -0.1,
+              maxDim: 1600,
+              contrastBoost: true,
+            });
+            if (ocrCanvas) {
+              const ocrRes = await window.Tesseract.recognize(ocrCanvas, 'eng');
+              const foundIsbn = extractIsbnFromOcrText(ocrRes?.data?.text || '');
+              if (foundIsbn) {
+                await handleDetectedBarcode(foundIsbn);
+                e.target.value = '';
+                return;
+              }
+            }
+          }
+        } catch (_) {}
+
+        statusEl.textContent = "Code-barres non détecté sur la photo : saisissez l'ISBN manuellement (les 13 chiffres sous les barres).";
+        e.target.value = '';
+      });
+
+      document.getElementById('barcode-confirm-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const sName = document.getElementById('barcode-serie-title').value.trim();
+        const tomeNum = parseInt(document.getElementById('barcode-tome-number').value, 10);
+        const statut = document.getElementById('barcode-tome-status').value;
+        const coverUrl = document.getElementById('barcode-cover-url').value.trim();
+        const scannedIsbn = normalizeIsbnCode(document.getElementById('barcode-serie-title').dataset.isbn || document.getElementById('barcode-manual-input').value);
+
+        if (!sName || Number.isNaN(tomeNum) || tomeNum < 0) return;
+
+        if (scannedIsbn) {
+          isbnCache[scannedIsbn] = {
+            isbn: scannedIsbn,
+            title: `${sName} - Tome ${tomeNum}`,
+            subtitle: '',
+            coverUrl: coverUrl || (isbnCache[scannedIsbn]?.coverUrl || ''),
+            source: 'Confirmé dans MangaTach',
+          };
+          saveIsbnCache();
+        }
+
+        let sObj = collection.find((s) => s.serie.toLowerCase() === sName.toLowerCase());
+        const isNewSerie = !sObj;
+        if (!sObj) {
+          sObj = {
+            serie: sName,
+            format: inferFormat(sName),
+            totalParu: null,
+            apiStatus: '',
+            apiUrl: '',
+            coverUrl,
+            genres: [],
+            tomes: [],
+          };
+          collection.push(sObj);
+          collection.sort((a, b) => a.serie.localeCompare(b.serie, 'fr'));
+        } else if (coverUrl && !sObj.coverUrl) {
+          sObj.coverUrl = coverUrl;
+        }
+
+        const alreadyOwned = sObj.tomes.some((t) => Number(t.tome) === tomeNum);
+        if (!alreadyOwned) {
+          sObj.tomes.push({ tome: tomeNum, statut });
+          sObj.tomes.sort((a, b) => a.tome - b.tome);
+        }
+
+        saveCollection();
+        renderAll();
+        await stopBarcodeCamera();
+        barcodeModal.classList.add('hidden');
+        document.getElementById('barcode-confirm-form').reset();
+        document.getElementById('barcode-confirm-form').classList.add('hidden');
+
+        if (alreadyOwned) {
+          showToast(`Tome ${tomeNum} déjà présent dans « ${sObj.serie} ».`, 'info');
+        } else if (isNewSerie) {
+          showToast(`Série « ${sObj.serie} » créée avec le tome ${tomeNum}.`, 'success');
+        } else {
+          showToast(`Tome ${tomeNum} ajouté à « ${sObj.serie} ».`, 'success');
+        }
+      });
+
+      document.getElementById('add-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const sName = document.getElementById('add-serie-input').value.trim();
+        const nums = parseVolumeRanges(document.getElementById('add-tomes-input').value);
+        const statut = document.getElementById('add-status-select').value;
+        if (!sName || nums.length === 0) return;
+
+        let sObj = collection.find((s) => s.serie.toLowerCase() === sName.toLowerCase());
+        if (!sObj) {
+          sObj = {
+            serie: sName,
+            format: inferFormat(sName),
+            totalParu: null,
+            apiStatus: '',
+            apiUrl: '',
+            coverUrl: '',
+            genres: [],
+            tomes: [],
+          };
+          collection.push(sObj);
+          collection.sort((a, b) => a.serie.localeCompare(b.serie, 'fr'));
+        }
+
+        const ownedMap = new Map(sObj.tomes.map((t) => [Number(t.tome), t]));
+        let addedCount = 0;
+        nums.forEach((n) => {
+          if (!ownedMap.has(n)) {
+            sObj.tomes.push({ tome: n, statut });
+            addedCount++;
+          }
+        });
+        sObj.tomes.sort((a, b) => a.tome - b.tome);
+
+        saveCollection();
+        renderAll();
+        addModal.classList.add('hidden');
+        document.getElementById('add-form').reset();
+        showToast(`${addedCount} tome(s) ajouté(s) à « ${sObj.serie} ».`, 'success');
+      });
+
+      const editModal = document.getElementById('edit-modal');
+      document.getElementById('close-edit-modal').addEventListener('click', () => editModal.classList.add('hidden'));
+      document.getElementById('cancel-edit-modal').addEventListener('click', () => editModal.classList.add('hidden'));
+
+      document.getElementById('edit-serie-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const orig = document.getElementById('edit-serie-original').value;
+        const sObj = collection.find((s) => s.serie === orig);
+        if (!sObj) return;
+        sObj.serie = document.getElementById('edit-serie-name').value.trim() || orig;
+        sObj.format = document.getElementById('edit-serie-format').value;
+        sObj.coverUrl = document.getElementById('edit-serie-cover').value.trim();
+        sObj.genres = parseGenresList(document.getElementById('edit-serie-genres').value);
+        const pVal = parseInt(document.getElementById('edit-serie-paru').value, 10);
+        sObj.totalParu = !Number.isNaN(pVal) && pVal > 0 ? pVal : null;
+        collection.sort((a, b) => a.serie.localeCompare(b.serie, 'fr'));
+        saveCollection();
+        renderAll();
+        editModal.classList.add('hidden');
+        showToast('Série mise à jour.', 'success');
+      });
+
+      document.getElementById('btn-mark-all-read').addEventListener('click', () => {
+        const orig = document.getElementById('edit-serie-original').value;
+        const sObj = collection.find((s) => s.serie === orig);
+        if (!sObj) return;
+        sObj.tomes.forEach((t) => { t.statut = 'Lu'; });
+        saveCollection();
+        renderAll();
+        showToast(`Tous les tomes de « ${sObj.serie} » sont marqués Lus.`, 'success');
+      });
+
+      document.getElementById('btn-mark-all-unread').addEventListener('click', () => {
+        const orig = document.getElementById('edit-serie-original').value;
+        const sObj = collection.find((s) => s.serie === orig);
+        if (!sObj) return;
+        sObj.tomes.forEach((t) => { t.statut = 'À lire'; });
+        saveCollection();
+        renderAll();
+        showToast(`Tous les tomes de « ${sObj.serie} » ont été remis À lire.`, 'info');
+      });
+
+      document.getElementById('btn-random-unread').addEventListener('click', () => {
+        const pool = getUnreadCandidates();
+        const box = document.getElementById('random-pick-result');
+        if (pool.length === 0) {
+          box.classList.remove('hidden');
+          box.textContent = 'Aucun tome à lire disponible.';
+          return;
+        }
+        const pick = pool[Math.floor(Math.random() * pool.length)];
+        box.classList.remove('hidden');
+        box.innerHTML = `Prochaine lecture piochée : <strong class="text-white">${escapeHtml(pick.serie)}</strong> — <span class="font-mono text-cyan-300">Tome ${pick.tome}</span>`;
+      });
+
+      document.getElementById('btn-retry-unchecked-covers').addEventListener('click', () => {
+        checkedNoCover.clear();
+        saveCheckedNoCover();
+        showToast('Mémoire des couvertures non trouvées réinitialisée.', 'info');
+      });
+
+      document.getElementById('btn-reset-data').addEventListener('click', () => {
+        collection = normalizeImportedSeries(INITIAL_DATA);
+        checkedNoCover.clear();
+        saveCheckedNoCover();
+        saveCollection();
+        renderAll();
+        showToast('Collection réinitialisée.', 'info');
+      });
+
+      document.getElementById('app').addEventListener('click', (e) => {
+        const addNextBtn = e.target.closest('[data-action="add-next-tome"]');
+        if (addNextBtn) {
+          const sObj = collection.find((s) => s.serie === addNextBtn.dataset.serie);
+          if (!sObj) return;
+          const maxNum = sObj.tomes.reduce((m, t) => Math.max(m, Number(t.tome) || 0), 0);
+          const nextNum = maxNum + 1;
+          sObj.tomes.push({ tome: nextNum, statut: 'À lire' });
+          sObj.tomes.sort((a, b) => a.tome - b.tome);
+          saveCollection();
+          renderAll();
+          showToast(`Tome ${nextNum} ajouté à « ${sObj.serie} ».`, 'success');
+          return;
+        }
+
+        const removeLastBtn = e.target.closest('[data-action="remove-last-tome"]');
+        if (removeLastBtn) {
+          const sObj = collection.find((s) => s.serie === removeLastBtn.dataset.serie);
+          if (!sObj || sObj.tomes.length === 0) return;
+          const removed = sObj.tomes.pop();
+          saveCollection();
+          renderAll();
+          showToast(`Tome ${removed.tome} retiré de « ${sObj.serie} ».`, 'info');
+          return;
+        }
+
+        const quickAddModalBtn = e.target.closest('[data-action="quick-add-modal"]');
+        if (quickAddModalBtn) {
+          openAddTomesModal(quickAddModalBtn.dataset.serie);
+          return;
+        }
+
+        const toggleBtn = e.target.closest('[data-action="toggle-tome"]');
+        if (toggleBtn) {
+          const sObj = collection.find((s) => s.serie === toggleBtn.dataset.serie);
+          const tObj = sObj && sObj.tomes.find((t) => String(t.tome) === String(toggleBtn.dataset.tome));
+          if (tObj) {
+            tObj.statut = cycleStatus(tObj.statut);
+            saveCollection();
+            renderAll();
+          }
+          return;
+        }
+
+        const deleteTomeBtn = e.target.closest('[data-action="delete-tome"]');
+        if (deleteTomeBtn) {
+          const sObj = collection.find((s) => s.serie === deleteTomeBtn.dataset.serie);
+          if (!sObj) return;
+          const tNum = Number(deleteTomeBtn.dataset.tome);
+          sObj.tomes = sObj.tomes.filter((t) => Number(t.tome) !== tNum);
+          saveCollection();
+          renderAll();
+          showToast(`Tome ${tNum} supprimé de « ${sObj.serie} ».`, 'info');
+          return;
+        }
+
+        const buyMissingBtn = e.target.closest('[data-action="buy-missing"]');
+        if (buyMissingBtn) {
+          const sObj = collection.find((s) => s.serie === buyMissingBtn.dataset.serie);
+          if (!sObj) return;
+          const tNum = Number(buyMissingBtn.dataset.tome);
+          if (!sObj.tomes.some((t) => Number(t.tome) === tNum)) {
+            sObj.tomes.push({ tome: tNum, statut: 'À lire' });
+            sObj.tomes.sort((a, b) => a.tome - b.tome);
+            saveCollection();
+            renderAll();
+            showToast(`Tome ${tNum} de « ${sObj.serie} » marqué acheté.`, 'success');
+          }
+          return;
+        }
+
+        const editSerieBtn = e.target.closest('[data-action="edit-serie"]');
+        if (editSerieBtn) {
+          const sObj = collection.find((s) => s.serie === editSerieBtn.dataset.serie);
+          if (!sObj) return;
+          document.getElementById('edit-serie-original').value = sObj.serie;
+          document.getElementById('edit-serie-name').value = sObj.serie;
+          document.getElementById('edit-serie-format').value = sObj.format || inferFormat(sObj.serie);
+          document.getElementById('edit-serie-paru').value = sObj.totalParu || '';
+          document.getElementById('edit-serie-cover').value = sObj.coverUrl || '';
+          document.getElementById('edit-serie-genres').value = Array.isArray(sObj.genres) ? sObj.genres.join(', ') : '';
+          document.getElementById('edit-serie-api-hint').textContent = sObj.apiStatus
+            ? `Statut parution : ${sObj.apiStatus}`
+            : '';
+          document.getElementById('edit-modal').classList.remove('hidden');
+        }
+      });
+    }
+
+    function setupMobilePwaSupport() {
+      try {
+        const svgIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#070d1d"/><rect x="24" y="24" width="464" height="464" rx="92" fill="none" stroke="#22d3ee" stroke-width="10" stroke-opacity="0.45"/><path d="M128 148h96c22 0 36 14 36 36v180c0-18-14-30-36-30h-96V148zm256 0h-96c-22 0-36 14-36 36v180c0-18 14-30 36-30h96V148z" fill="#0f172a" stroke="#38bdf8" stroke-width="14" stroke-linejoin="round"/><circle cx="256" cy="116" r="18" fill="#22d3ee"/></svg>`;
+        const svgDataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgIcon)}`;
+
+        let pngIconUrl = svgDataUrl;
+        try {
+          const c = document.createElement('canvas');
+          c.width = 512;
+          c.height = 512;
+          const ctx = c.getContext('2d');
+          ctx.fillStyle = '#070d1d';
+          ctx.beginPath();
+          ctx.roundRect(0, 0, 512, 512, 112);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(34, 211, 238, 0.45)';
+          ctx.lineWidth = 10;
+          ctx.beginPath();
+          ctx.roundRect(24, 24, 464, 464, 92);
+          ctx.stroke();
+          ctx.fillStyle = '#0f172a';
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = 14;
+          ctx.lineJoin = 'round';
+          ctx.beginPath();
+          ctx.roundRect(128, 148, 96, 180, 24);
+          ctx.roundRect(288, 148, 96, 180, 24);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#22d3ee';
+          ctx.beginPath();
+          ctx.arc(256, 116, 18, 0, Math.PI * 2);
+          ctx.fill();
+          pngIconUrl = c.toDataURL('image/png');
+        } catch (_) {}
+
+        let appleIcon = document.querySelector('link[rel="apple-touch-icon"]');
+        if (!appleIcon) {
+          appleIcon = document.createElement('link');
+          appleIcon.rel = 'apple-touch-icon';
+          document.head.appendChild(appleIcon);
+        }
+        appleIcon.href = pngIconUrl;
+
+        const manifestObj = {
+          name: 'MangaTach',
+          short_name: 'MangaTach',
+          description: 'Suivi des séries manga, tomes possédés, manquants et progression de lecture.',
+          start_url: window.location.href,
+          scope: './',
+          display: 'standalone',
+          background_color: '#040711',
+          theme_color: '#040711',
+          icons: [
+            {
+              src: pngIconUrl,
+              sizes: '512x512',
+              type: 'image/png',
+              purpose: 'any',
+            },
+          ],
+        };
+
+        const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+        const manifestUrl = URL.createObjectURL(manifestBlob);
+        let manifestLink = document.querySelector('link[rel="manifest"]');
+        if (!manifestLink) {
+          manifestLink = document.createElement('link');
+          manifestLink.rel = 'manifest';
+          document.head.appendChild(manifestLink);
+        }
+        manifestLink.href = manifestUrl;
+
+        const isRealHttpOrigin =
+          (window.location.protocol === 'https:' || window.location.protocol === 'http:') &&
+          !window.location.hostname.includes('usercontent') &&
+          !window.location.hostname.includes('sandbox');
+
+        if ('serviceWorker' in navigator && isRealHttpOrigin) {
+          try {
+            const swCode = `
+              self.addEventListener('install', (event) => {
+                self.skipWaiting();
+              });
+              self.addEventListener('activate', (event) => {
+                event.waitUntil(self.clients.claim());
+              });
+              self.addEventListener('fetch', (event) => {
+                if (event.request.method !== 'GET') return;
+                event.respondWith(
+                  fetch(event.request).catch(() => caches.match(event.request))
+                );
+              });
+            `;
+            const swBlob = new Blob([swCode], { type: 'application/javascript' });
+            const swUrl = URL.createObjectURL(swBlob);
+            navigator.serviceWorker.register(swUrl).catch(() => {});
+          } catch (_) {}
+        }
+      } catch (_) {}
+    }
+
+    function updateRuntimeModeBadge() {
+      const badge = document.getElementById('runtime-mode-badge');
+      if (!badge) return;
+
+      const isStandalone =
+        window.matchMedia('(display-mode: standalone)').matches ||
+        window.matchMedia('(display-mode: fullscreen)').matches ||
+        window.navigator.standalone === true;
+
+      const isMobileViewport = window.innerWidth < 768;
+
+      if (isStandalone) {
+        badge.textContent = 'MODE : APP INSTALLÉE';
+        badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-[10px] font-mono text-emerald-300';
+      } else if (isMobileViewport) {
+        badge.textContent = 'MODE : CHROME MOBILE';
+        badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-cyan-500/10 border border-cyan-400/25 text-[10px] font-mono text-cyan-300';
+      } else {
+        badge.textContent = 'MODE : CHROME / WEB';
+        badge.className = 'hidden sm:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-900/90 border border-slate-700/80 text-[10px] font-mono text-slate-300';
+      }
+    }
+
+    function init() {
+      loadCheckedNoCover();
+      loadIsbnCache();
+      loadCollection();
+      setupIframeBanner();
+      setupMobilePwaSupport();
+      updateRuntimeModeBadge();
+      bindEvents();
+      renderAll();
+      syncCoversFromApi({ silentIfNone: true }).catch(() => {});
+    }
+
+    window.addEventListener('DOMContentLoaded', init);
+    window.addEventListener('resize', updateRuntimeModeBadge);
+  </script>
+</body>
+</html>
